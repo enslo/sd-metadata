@@ -113,7 +113,7 @@ export function readJpeg(data: Uint8Array): Entries {
     if (marker === 0xfe) {
       const comData = data.subarray(offset + 4, offset + 2 + segLen);
       const text = tryUtf8(comData);
-      if (text) entries.Comment = text;
+      if (text) entries[COMMENT] = text;
     }
 
     offset += 2 + segLen;
@@ -204,7 +204,7 @@ function readExif(data: Uint8Array): Entries {
   // of some tool) is extract.ts's business
   const handleUserComment = (tagData: Uint8Array) => {
     const text = decodeUserComment(tagData);
-    if (text) entries.UserComment = text;
+    if (text) entries[USER_COMMENT] = text;
   };
   scanIfd(u32(4), (tag, tagData, valOffset) => {
     // ImageDescription (0x010E) through Model (0x0110). Tools label the value
@@ -223,7 +223,7 @@ function readExif(data: Uint8Array): Entries {
           entries[prefixMatch[1]!] = text.slice(prefixMatch[0].length);
         } else {
           // The three tags are consecutive, in this order
-          entries[['ImageDescription', 'Make', 'Model'][tag - 0x010e]!] = text;
+          entries[[IMAGE_DESCRIPTION, 'Make', 'Model'][tag - 0x010e]!] = text;
         }
       }
     } else if (tag === 0x9286) {
@@ -236,7 +236,7 @@ function readExif(data: Uint8Array): Entries {
   });
 
   // Scan Exif IFD for UserComment (if not already found in IFD0)
-  if (exifIfdOffset && !entries.UserComment) {
+  if (exifIfdOffset && !entries[USER_COMMENT]) {
     scanIfd(exifIfdOffset, (tag, tagData) => {
       if (tag === 0x9286) handleUserComment(tagData); // UserComment
     });
@@ -260,6 +260,17 @@ const utf8Dec = new TextDecoder('utf-8', { fatal: true });
 // Alias for String.fromCharCode — used in str and decodeUtf16.
 // Saves ~38 bytes in the minified IIFE.
 const fromCharCode = String.fromCharCode;
+
+// Entry keys that the readers write and extract.ts reads. Each is a constant
+// so its text appears once in the minified IIFE: esbuild cannot mangle a
+// property name, so `entries.UserComment` costs the full name at every use,
+// while `entries[USER_COMMENT]` costs three bytes. Only keys that come out
+// smaller this way are listed (measured one by one). They are declared here,
+// next to the other module-level values, so that the bundle keeps them in
+// one `var` statement (4 bytes less than at the top of the file).
+export const USER_COMMENT = 'UserComment';
+export const COMMENT = 'Comment';
+export const IMAGE_DESCRIPTION = 'ImageDescription';
 
 function str(data: Uint8Array, offset: number, len: number): string {
   let s = '';
