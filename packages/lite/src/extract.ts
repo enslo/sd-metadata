@@ -86,8 +86,9 @@ const EASY_DIFF_KEY = 'use_stable_diffusion_model';
 
 // More keys that are cheaper as constants (see the note in read.ts, which
 // holds the ones the readers write). A key belongs here only when the build
-// comes out smaller with it: "Software" and "scheduler", used twice each,
-// do not.
+// comes out smaller with it, however little: the last two save 3 bytes and
+// 1 byte. "Software" (+2) and "scheduler" (0), also used twice each, do not,
+// so measure before adding or removing one.
 //
 // "prompt": entry key of the ComfyUI graph, and a field of most JSON tools.
 const PROMPT = 'prompt';
@@ -97,6 +98,10 @@ const SOURCE = 'Source';
 const SUI_PARAMS = 'sui_image_params';
 // "noise_schedule": NovelAI's scheduler field, which also identifies it.
 const NOISE_SCHEDULE = 'noise_schedule';
+// "sampler_name": sampler field of several JSON tools and of ComfyUI nodes.
+const SAMPLER_NAME = 'sampler_name';
+// "base_caption": the text of NovelAI's v4 prompt and negative prompt.
+const BASE_CAPTION = 'base_caption';
 
 // ============================================================================
 // Normalize — Pure Channeling (no parsing)
@@ -358,7 +363,7 @@ function readCborText(manifest: string, pos: number): string {
  * Fooocus, RuinedFooocus, EasyDiffusion, HF Space.
  */
 function extractCommon(obj: Record<string, unknown>): GenerationParams {
-  const sa = asText(obj.sampler ?? obj.sampler_name);
+  const sa = asText(obj.sampler ?? obj[SAMPLER_NAME]);
   const sc = asText(obj.scheduler ?? obj[NOISE_SCHEDULE]);
   const mod = obj.model as JsonObject | undefined;
   const base = obj.baseModel as JsonObject | undefined;
@@ -465,11 +470,11 @@ function buildNovelAI(obj: JsonObject): string {
     ...extractCommon(obj),
     // Prefer v4 captions, fall back to legacy flat fields. The V5 web
     // client appends quoted texts as ", teXt: ..."; drop that block.
-    p: asText(v4Caption?.base_caption, obj[PROMPT]).replace(
+    p: asText(v4Caption?.[BASE_CAPTION], obj[PROMPT]).replace(
       /(^|, )teXt:(?!:).*/s,
       '',
     ),
-    n: asText(v4NegCaption?.base_caption, obj.uc),
+    n: asText(v4NegCaption?.[BASE_CAPTION], obj.uc),
     // img2img strength (Img2ImgRequest only)
     dn: asText(obj.strength),
     md: src?.[1] ?? asText(obj[SOURCE]),
@@ -551,7 +556,7 @@ function flatScan(json: string): GenerationParams {
       result.se ||= asText(inputs.seed, inputs.noise_seed);
       result.st ||= asText(inputs.steps);
       result.cf ||= asText(inputs.cfg);
-      result.sa ||= asText(inputs.sampler_name);
+      result.sa ||= asText(inputs[SAMPLER_NAME]);
       result.sc ||= asText(inputs.scheduler);
     }
 
