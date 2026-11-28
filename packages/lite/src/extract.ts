@@ -16,7 +16,7 @@
  *   Civitai, TensorArt, Fooocus, RuinedFooocus, EasyDiffusion, HF Space
  */
 
-import { type Entries, parseJson } from './read';
+import type { Entries } from './read';
 
 type JsonObject = Record<string, unknown>;
 
@@ -137,10 +137,10 @@ function channelKnownKeys(
  */
 function normalize(rawEntries: Entries): Entries {
   const entries = { ...rawEntries };
-  // All JPEG/WebP paths except NovelAI go through UserComment.
+  // All JPEG/WebP paths go through UserComment.
   const uc = entries.UserComment;
 
-  // NovelAI (PNG/WebP): metadata is in the Comment field.
+  // NovelAI (PNG): metadata is in the Comment chunk.
   // When Software starts with "NovelAI", Comment is always present.
   if (entries.Software?.startsWith('NovelAI'))
     entries[PARAMS] ??= entries.Comment!;
@@ -157,7 +157,18 @@ function normalize(rawEntries: Entries): Entries {
     // JSON UserComment — parse the envelope to inspect keys. Civitai,
     // InvokeAI, TensorArt (JPEG) embed their data as nested JSON.
     const obj = parseJson(uc);
-    if (obj && !channelKnownKeys(obj, entries)) {
+    // NovelAI (JPEG/WebP): the UserComment is an envelope with the fields a
+    // PNG has as chunks. Comment holds the metadata JSON as text, Source the
+    // model name and hash. An envelope without a Comment text is not one,
+    // and is read like any other JSON.
+    const comment = obj?.Comment;
+    if (
+      asText(obj?.Software).startsWith('NovelAI') &&
+      typeof comment === 'string'
+    ) {
+      entries[PARAMS] ??= comment;
+      entries.Source = obj!.Source as string;
+    } else if (obj && !channelKnownKeys(obj, entries)) {
       // ComfyUI (JPEG): UserComment has both "prompt" (node graph) and
       // "workflow" keys. Extract the prompt for flatScan in extract().
       if ('prompt' in obj && 'workflow' in obj)
@@ -592,6 +603,16 @@ function buildA1111(params: GenerationParams): string {
 // ============================================================================
 // Helpers
 // ============================================================================
+
+/** Safely parse JSON, returning null on failure. */
+function parseJson(text: string | undefined): JsonObject | null {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as JsonObject;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Coerce a scalar to text. Strings pass through unchanged (a 64-bit seed

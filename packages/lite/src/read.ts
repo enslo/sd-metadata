@@ -200,24 +200,11 @@ function readExif(data: Uint8Array): Entries {
 
   // Scan IFD0 for ImageDescription, Make, Model, UserComment, and Exif IFD pointer
   let exifIfdOffset = 0;
+  // The text is stored as it is: what it means (A1111 text, a JSON envelope
+  // of some tool) is extract.ts's business
   const handleUserComment = (tagData: Uint8Array) => {
     const text = decodeUserComment(tagData);
-    if (text) {
-      // Text that is not valid JSON leaves `obj` null and is kept as it is
-      const obj = text.startsWith('{') ? parseJson(text) : null;
-      const software = obj?.Software;
-      const comment = obj?.Comment;
-      if (
-        typeof software === 'string' &&
-        software.startsWith('NovelAI') &&
-        typeof comment === 'string'
-      ) {
-        entries.Software = software;
-        entries.Comment = comment;
-        // Model name and hash, as in the PNG Source chunk
-        entries.Source = obj!.Source as string;
-      } else entries.UserComment = text;
-    }
+    if (text) entries.UserComment = text;
   };
   scanIfd(u32(4), (tag, tagData, valOffset) => {
     // ImageDescription (0x010E) through Model (0x0110). Tools label the value
@@ -249,7 +236,7 @@ function readExif(data: Uint8Array): Entries {
   });
 
   // Scan Exif IFD for UserComment (if not already found in IFD0)
-  if (exifIfdOffset && !entries.UserComment && !entries.Software) {
+  if (exifIfdOffset && !entries.UserComment) {
     scanIfd(exifIfdOffset, (tag, tagData) => {
       if (tag === 0x9286) handleUserComment(tagData); // UserComment
     });
@@ -325,19 +312,4 @@ function decodeUtf16(data: Uint8Array, le: boolean): string {
     s += fromCharCode(code);
   }
   return s;
-}
-
-/**
- * Safely parse JSON, returning null on failure. Lives here because the EXIF
- * reader needs it too; extract.ts imports it.
- */
-export function parseJson(
-  text: string | undefined,
-): Record<string, unknown> | null {
-  if (!text) return null;
-  try {
-    return JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }

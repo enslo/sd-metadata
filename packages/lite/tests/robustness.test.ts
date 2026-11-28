@@ -111,12 +111,16 @@ function webpWithExif(exif: Uint8Array): Uint8Array {
   return concat(head, exif);
 }
 
-function jpegWithExif(exif: Uint8Array): Uint8Array {
+/** JPEG with an APP1 Exif segment, then a COM segment when `comment` is given */
+function jpegWithExif(exif: Uint8Array, comment?: string): Uint8Array {
   const length = exif.length + 8; // length field + "Exif\0\0"
+  const com = comment === undefined ? [] : encoder.encode(comment);
   return concat(
     [0xff, 0xd8, 0xff, 0xe1, length >> 8, length & 0xff],
     encoder.encode('Exif\0\0'),
     exif,
+    comment === undefined ? [] : [0xff, 0xfe, 0, com.length + 2],
+    com,
     [0xff, 0xd9],
   );
 }
@@ -367,5 +371,69 @@ describe('extract - size given as one text', () => {
         'Size: 832x1216, Model: animagine-xl-4.0',
       );
     }
+  });
+});
+
+// NovelAI JPEG/WebP: the UserComment is a JSON envelope with the fields a PNG
+// has as chunks (Software, Source, Comment). The reader stores the text as
+// it is, and normalize() opens the envelope.
+describe('NovelAI UserComment envelope', () => {
+  const comment = JSON.stringify({
+    prompt: '1girl, solo',
+    steps: 28,
+    scale: 5,
+    seed: 12345,
+    sampler: 'k_euler_ancestral',
+    noise_schedule: 'karras',
+    uc: 'lowres',
+    width: 832,
+    height: 1216,
+  });
+  const envelope = JSON.stringify({
+    Software: 'NovelAI',
+    Source: 'NovelAI Diffusion V4.5 4BDE2A90',
+    Comment: comment,
+  });
+  const expected =
+    '1girl, solo\nNegative prompt: lowres\n' +
+    'Steps: 28, Sampler: k_euler_ancestral, Schedule type: karras, ' +
+    'CFG scale: 5, Seed: 12345, Size: 832x1216, Model hash: 4BDE2A90, ' +
+    'Model: NovelAI Diffusion V4.5';
+
+  it('is read from an EXIF UserComment', () => {
+    const exif = exifBlock(unicodeComment(envelope));
+    expect(parse(webpWithExif(exif))).toBe(expected);
+    expect(parse(jpegWithExif(exif))).toBe(expected);
+  });
+
+  it('is read wherever the UserComment text came from', () => {
+    expect(extract({ UserComment: envelope })).toBe(expected);
+  });
+
+  it('wins over a JPEG comment segment', () => {
+    const exif = exifBlock(unicodeComment(envelope));
+    expect(parse(jpegWithExif(exif, 'Created with GIMP'))).toBe(expected);
+  });
+
+  it('leaves a parameters entry in place', () => {
+    const own = '1girl, solo\nSteps: 20';
+    expect(extract({ parameters: own, UserComment: envelope })).toBe(own);
+  });
+
+  it('is not one without a Comment text, or from another tool', () => {
+    const noComment = JSON.stringify({ Software: 'NovelAI', steps: 28 });
+    expect(extract({ UserComment: noComment })).toBe('Steps: 28');
+    const objectComment = JSON.stringify({
+      Software: 'NovelAI',
+      Comment: { steps: 28 },
+      seed: 12345,
+    });
+    expect(extract({ UserComment: objectComment })).toBe('Seed: 12345');
+    const otherTool = JSON.stringify({
+      Software: 'Paint Tool',
+      Comment: comment,
+      seed: 67890,
+    });
+    expect(extract({ UserComment: otherTool })).toBe('Seed: 67890');
   });
 });
