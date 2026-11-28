@@ -16,7 +16,7 @@
  *   Civitai, TensorArt, Fooocus, RuinedFooocus, EasyDiffusion, HF Space
  */
 
-import type { Entries } from './read';
+import { COMMENT, type Entries, IMAGE_DESCRIPTION, USER_COMMENT } from './read';
 
 type JsonObject = Record<string, unknown>;
 
@@ -84,6 +84,20 @@ const PARAMS = 'parameters';
 // places: detection (extract) and extraction (extractCommon).
 const EASY_DIFF_KEY = 'use_stable_diffusion_model';
 
+// More keys that are cheaper as constants (see the note in read.ts, which
+// holds the ones the readers write). A key belongs here only when the build
+// comes out smaller with it: "Software" and "scheduler", used twice each,
+// do not.
+//
+// "prompt": entry key of the ComfyUI graph, and a field of most JSON tools.
+const PROMPT = 'prompt';
+// "Source": NovelAI's model name and hash, as an entry and inside its JSON.
+const SOURCE = 'Source';
+// "sui_image_params": SwarmUI's wrapper key.
+const SUI_PARAMS = 'sui_image_params';
+// "noise_schedule": NovelAI's scheduler field, which also identifies it.
+const NOISE_SCHEDULE = 'noise_schedule';
+
 // ============================================================================
 // Normalize — Pure Channeling (no parsing)
 // ============================================================================
@@ -116,7 +130,7 @@ function channelKnownKeys(
     entries[PARAMS] ??= stringifyValue(src[key]).replace(/(?<!\0)\0+$/, '');
     // TensorArt stores ComfyUI workflow JSON in a separate "prompt" key.
     // Preserve it so extract() can merge ComfyUI nodes with TensorArt metadata.
-    if (src.prompt) entries.prompt ??= stringifyValue(src.prompt);
+    if (src[PROMPT]) entries[PROMPT] ??= stringifyValue(src[PROMPT]);
   }
   return !!key;
 }
@@ -138,12 +152,12 @@ function channelKnownKeys(
 function normalize(rawEntries: Entries): Entries {
   const entries = { ...rawEntries };
   // All JPEG/WebP paths go through UserComment.
-  const uc = entries.UserComment;
+  const uc = entries[USER_COMMENT];
 
   // NovelAI (PNG): metadata is in the Comment chunk.
   // When Software starts with "NovelAI", Comment is always present.
   if (entries.Software?.startsWith('NovelAI'))
-    entries[PARAMS] ??= entries.Comment!;
+    entries[PARAMS] ??= entries[COMMENT]!;
   // No UserComment: check top-level entries for tool-specific keys.
   // This handles PNG images from InvokeAI, Civitai, TensorArt where
   // the data is stored in named PNG tEXt chunks.
@@ -161,18 +175,18 @@ function normalize(rawEntries: Entries): Entries {
     // PNG has as chunks. Comment holds the metadata JSON as text, Source the
     // model name and hash. An envelope without a Comment text is not one,
     // and is read like any other JSON.
-    const comment = obj?.Comment;
+    const comment = obj?.[COMMENT];
     if (
       asText(obj?.Software).startsWith('NovelAI') &&
       typeof comment === 'string'
     ) {
       entries[PARAMS] ??= comment;
-      entries.Source = obj!.Source as string;
+      entries[SOURCE] = obj![SOURCE] as string;
     } else if (obj && !channelKnownKeys(obj, entries)) {
       // ComfyUI (JPEG): UserComment has both "prompt" (node graph) and
       // "workflow" keys. Extract the prompt for flatScan in extract().
-      if ('prompt' in obj && 'workflow' in obj)
-        entries.prompt ??= stringifyValue(obj.prompt);
+      if (PROMPT in obj && 'workflow' in obj)
+        entries[PROMPT] ??= stringifyValue(obj[PROMPT]);
       // A1111 / Forge (JPEG variant): some tools wrap A1111-format text
       // inside a JSON object with a "parameters" key. Any other JSON goes
       // to parameters whole, so extract() can attempt tool detection on it.
@@ -194,7 +208,7 @@ export function extract(rawEntries: Entries): string {
   const entries = normalize(rawEntries);
   const params = entries[PARAMS];
   // Hoisted: used in both the JSON block and the ComfyUI-only fallback below.
-  const prompt = entries.prompt ?? entries.Prompt;
+  const prompt = entries[PROMPT] ?? entries.Prompt;
 
   // Parsed once for the SwarmUI check and the JSON block. Plain A1111 text
   // does not parse and leaves this null.
@@ -203,10 +217,8 @@ export function extract(rawEntries: Entries): string {
   // --- SwarmUI ---------------------------------------------------------
   // SwarmUI wraps its metadata in a "sui_image_params" key.
   // A1111 text may mention the key too; such text is returned below
-  if (obj && params!.includes('sui_image_params'))
-    return buildA1111(
-      extractCommon((obj.sui_image_params ?? obj) as JsonObject),
-    );
+  if (obj && params!.includes(SUI_PARAMS))
+    return buildA1111(extractCommon((obj[SUI_PARAMS] ?? obj) as JsonObject));
 
   // --- Plain text (A1111 / Forge / reForge) ----------------------------
   // Already in A1111 format — return as-is.
@@ -216,11 +228,11 @@ export function extract(rawEntries: Entries): string {
   // `obj` is only set when params is a non-empty text, hence the `params!`
   if (obj) {
     // NovelAI keeps the model in Source, outside the Comment JSON.
-    if (entries.Source) obj.Source = entries.Source;
+    if (entries[SOURCE]) obj[SOURCE] = entries[SOURCE];
 
     // NovelAI (PNG/WebP JSON): identified by "noise_schedule" key.
     // Has special v4 prompt format that needs dedicated handling.
-    if ('noise_schedule' in obj) return buildNovelAI(obj);
+    if (NOISE_SCHEDULE in obj) return buildNovelAI(obj);
 
     // ComfyUI (PNG): node graph stored directly in parameters.
     if (params!.includes(CT)) return buildA1111(flatScan(params!));
@@ -270,9 +282,9 @@ export function extract(rawEntries: Entries): string {
   return (
     params ??
     (readC2paName(entries.cabx) ||
-      (entries.UserComment ??
-        entries.Comment ??
-        entries.ImageDescription ??
+      (entries[USER_COMMENT] ??
+        entries[COMMENT] ??
+        entries[IMAGE_DESCRIPTION] ??
         ''))
   );
 }
@@ -347,7 +359,7 @@ function readCborText(manifest: string, pos: number): string {
  */
 function extractCommon(obj: Record<string, unknown>): GenerationParams {
   const sa = asText(obj.sampler ?? obj.sampler_name);
-  const sc = asText(obj.scheduler ?? obj.noise_schedule);
+  const sc = asText(obj.scheduler ?? obj[NOISE_SCHEDULE]);
   const mod = obj.model as JsonObject | undefined;
   const base = obj.baseModel as JsonObject | undefined;
   const up = obj.use_upscaler as JsonObject | undefined;
@@ -363,7 +375,7 @@ function extractCommon(obj: Record<string, unknown>): GenerationParams {
     // → "positive_prompt" (RuinedFooocus)
     p:
       (obj.full_prompt as string[] | undefined)?.join?.(', ') ||
-      asText(obj.prompt ?? obj.Prompt ?? obj.positive_prompt),
+      asText(obj[PROMPT] ?? obj.Prompt ?? obj.positive_prompt),
     // Negative: multiple naming conventions across tools
     // "uc" = NovelAI's "undesired content"
     n:
@@ -448,19 +460,19 @@ function buildNovelAI(obj: JsonObject): string {
     | JsonObject
     | undefined;
   // Source is "<model name> <8-digit hex hash>"
-  const src = /^(.+) ([0-9A-F]{8})$/.exec(asText(obj.Source));
+  const src = /^(.+) ([0-9A-F]{8})$/.exec(asText(obj[SOURCE]));
   return buildA1111({
     ...extractCommon(obj),
     // Prefer v4 captions, fall back to legacy flat fields. The V5 web
     // client appends quoted texts as ", teXt: ..."; drop that block.
-    p: asText(v4Caption?.base_caption, obj.prompt).replace(
+    p: asText(v4Caption?.base_caption, obj[PROMPT]).replace(
       /(^|, )teXt:(?!:).*/s,
       '',
     ),
     n: asText(v4NegCaption?.base_caption, obj.uc),
     // img2img strength (Img2ImgRequest only)
     dn: asText(obj.strength),
-    md: src?.[1] ?? asText(obj.Source),
+    md: src?.[1] ?? asText(obj[SOURCE]),
     mh: src?.[2],
   });
 }
@@ -517,7 +529,7 @@ function flatScan(json: string): GenerationParams {
     if (/Text(Encode|.?Box)|ShowText|PromptStash/.test(classType)) {
       const txt = asText(
         inputs.text,
-        inputs.prompt,
+        inputs[PROMPT],
         inputs.Text,
         inputs.prompt_text,
         inputs.text_0,
