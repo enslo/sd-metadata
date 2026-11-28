@@ -11,7 +11,7 @@ Supports PNG, JPEG, and WebP formats across 18+ generation tools
 | Package                                       | Description                                                       |
 |-----------------------------------------------|-------------------------------------------------------------------|
 | `@enslo/sd-metadata` (`packages/core`)        | Full-featured library with read, write, embed, and stringify APIs |
-| `@enslo/sd-metadata-lite` (`packages/lite`)   | Lightweight read-only parser for bookmarklets (~7 KB IIFE)        |
+| `@enslo/sd-metadata-lite` (`packages/lite`)   | Lightweight read-only parser for bookmarklets (~6 KB IIFE)        |
 
 ## Architecture
 
