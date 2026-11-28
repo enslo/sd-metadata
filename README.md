@@ -65,7 +65,7 @@ The full documentation lives in the [package README](./packages/core/README.md):
 ## Lite Build
 
 `@enslo/sd-metadata-lite` is a read-only companion for bookmarklets and userscripts, where every kilobyte counts.
-It extracts the same metadata as A1111-format text in a ~7 KB IIFE — no write support, format conversion, or structured output.
+It extracts the same metadata as A1111-format text in a ~6 KB IIFE — no write support, format conversion, or structured output.
 
 See the [lite documentation](./packages/lite/README.md) if that trade-off fits your use case.
 

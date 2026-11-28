@@ -10,7 +10,7 @@
 A lightweight, read-only metadata parser for AI-generated images.
 Designed for bookmarklets and userscripts where bundle size matters.
 
-- **Tiny**: **7,257 bytes** minified IIFE build
+- **Tiny**: **6,177 bytes** minified IIFE build
 - **Read-only**: Extracts metadata and returns A1111-format text
 - **Zero dependencies**: Works in Node.js and browsers
 - **18+ tools**: Supports all major AI image generation tools
@@ -66,7 +66,7 @@ Load the IIFE build via `@require`:
 // ==UserScript==
 // @name        My Script
 // @namespace   https://example.com
-// @require     https://cdn.jsdelivr.net/npm/@enslo/sd-metadata-lite@1.6.1/dist/index.global.js
+// @require     https://cdn.jsdelivr.net/npm/@enslo/sd-metadata-lite@1.7.0/dist/index.global.js
 // ==/UserScript==
 
 const response = await fetch(imageUrl);
@@ -85,7 +85,7 @@ if (text) {
 
 Most sites block external script loading via CSP. Instead, paste the IIFE bundle inline:
 
-1. Copy the contents of `dist/index.global.js` (or download from [npm](https://cdn.jsdelivr.net/npm/@enslo/sd-metadata-lite@1.6.1/dist/index.global.js))
+1. Copy the contents of `dist/index.global.js` (or download from [npm](https://cdn.jsdelivr.net/npm/@enslo/sd-metadata-lite@1.7.0/dist/index.global.js))
 2. Build your bookmarklet with the code inlined:
 
 ```javascript
@@ -107,7 +107,7 @@ Parses metadata from an image and returns A1111-format text.
 **Returns:**
 
 - A1111-format metadata string if metadata is found
-- For PNG and JPEG files with no generation parameters, the C2PA Content Credentials generator name (e.g. `OpenAI Media Service API`, `Google C2PA Core Generator Library`, `Grok Imagine`) when present
+- For PNG and JPEG files with no generation parameters, the name of the tool that made the image, from its C2PA Content Credentials (e.g. `ChatGPT`, `Kling AI`, `Grok Imagine`) when present
 - Empty string (`""`) if no metadata is found or the format is unrecognized
 
 ### Output Format
@@ -147,13 +147,15 @@ Reads PNG, JPEG, and WebP metadata from:
 
 ### Content Credentials (C2PA)
 
-PNG and JPEG files from commercial tools that sign their output with [C2PA](https://c2pa.org/) Content Credentials are detected by their generator name instead of generation parameters:
+PNG and JPEG files from commercial tools that sign their output with [C2PA](https://c2pa.org/) Content Credentials are detected by the tool their manifest names instead of generation parameters:
 
 - OpenAI ChatGPT
 - Google Gemini
 - xAI Grok Imagine
+- Kuaishou Kling AI
+- ByteDance Dreamina
 
-For these images `parse()` returns the generator name (e.g. `OpenAI Media Service API`). Detection is best-effort: the credentials are easily stripped by re-saving or re-uploading, and a present manifest is not cryptographically verified.
+For these images `parse()` returns the tool name as the image declares it (e.g. `ChatGPT`, `Kling AI`, `Dreamina/7.5.0`), or the name of the program that signed it when it declares none (Gemini: `Google C2PA Core Generator Library`). Detection is best-effort: the credentials are easily stripped by re-saving or re-uploading, and a present manifest is not cryptographically verified.
 
 ## Globals
 

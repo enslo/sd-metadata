@@ -65,7 +65,7 @@ Stable Diffusion WebUI (A1111)、Forge、reForge、ComfyUI、NovelAI、SD.Next�
 ## Lite版
 
 `@enslo/sd-metadata-lite` は、バンドルサイズが最優先となるブックマークレット・ユーザースクリプト向けの読み取り専用パッケージです。
-約 7 KB の IIFE で同じメタデータを A1111 形式のテキストとして取り出します。書き込み、フォーマット変換、構造化オブジェクトは提供しません。
+約 6 KB の IIFE で同じメタデータを A1111 形式のテキストとして取り出します。書き込み、フォーマット変換、構造化オブジェクトは提供しません。
 
 このトレードオフがユースケースに合う場合は[lite版のドキュメント](./packages/lite/README.ja.md)を参照してください。
 

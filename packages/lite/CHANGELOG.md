@@ -5,6 +5,27 @@ All notable changes to `@enslo/sd-metadata-lite` will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-11-28
+
+A Kilobyte Lighter
+
+### Added
+
+- **Tool names for C2PA images** (#354): the name comes from the tool an
+  image declares, so Kling AI and Dreamina images are named, and ChatGPT
+  images return `ChatGPT` in place of `OpenAI Media Service API`.
+- **Size from any `resolution` text** (#356): `1024x1024` and `(1024, 1024)`
+  are read in every JSON format, not only Fooocus and HF Space.
+
+### Fixed
+
+- **NovelAI JPEG with a comment segment** (#357): the comment no longer
+  replaces the NovelAI metadata.
+
+### Maintenance
+
+- IIFE bundle size: 7,257 → 6,177 bytes (#354, #355, #356, #357, #358)
+
 ## [1.6.1] - 2026-11-09
 
 Steady on Unexpected Text
