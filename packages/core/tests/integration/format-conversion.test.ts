@@ -623,44 +623,48 @@ describe('NovelAI Exif layout', () => {
   }
 });
 
-describe('NovelAI Description through PNG', () => {
-  /**
-   * A NovelAI WebP sample with another Description, in both the
-   * ImageDescription and the UserComment JSON, keeping the sample's layout
-   */
-  const withDescription = (filename: string, description: string) => {
-    const original = loadSample('webp', filename);
-    const parsed = read(original, { strict: true });
-    if (parsed.status !== 'success' || parsed.raw.format !== 'webp') {
-      throw new Error(`${filename} did not parse`);
+/**
+ * A NovelAI WebP sample with another Description, in both the
+ * ImageDescription and the UserComment JSON, keeping the sample's layout
+ *
+ * @returns The written file and the ImageDescription it holds
+ */
+function novelaiWebpWithDescription(filename: string, description: string) {
+  const original = loadSample('webp', filename);
+  const parsed = read(original, { strict: true });
+  if (parsed.status !== 'success' || parsed.raw.format !== 'webp') {
+    throw new Error(`${filename} did not parse`);
+  }
+  // NovelAI prefixes a non-empty Description from V4 on
+  const prefix =
+    filename === 'novelai-v3.webp' || description === '' ? '' : '\0\0\0\0';
+  const segments = parsed.raw.segments.map((segment) => {
+    if (segment.source.type === 'exifImageDescription') {
+      return {
+        source: { type: segment.source.type },
+        data: prefix + description,
+      };
     }
-    // NovelAI prefixes a non-empty Description from V4 on
-    const prefix =
-      filename === 'novelai-v3.webp' || description === '' ? '' : '\0\0\0\0';
-    const segments = parsed.raw.segments.map((segment) => {
-      if (segment.source.type === 'exifImageDescription') {
-        return {
-          source: { type: segment.source.type },
-          data: prefix + description,
-        };
-      }
-      if (segment.source.type === 'exifUserComment') {
-        const json = JSON.parse(segment.data);
-        return {
-          ...segment,
-          data: JSON.stringify({ ...json, Description: prefix + description }),
-        };
-      }
-      return segment;
-    });
-    const written = write(original, {
-      ...parsed,
-      raw: { format: 'webp', segments },
-    });
-    if (!written.ok) throw new Error(`${filename} did not write`);
-    return read(written.value, { strict: true });
-  };
+    if (segment.source.type === 'exifUserComment') {
+      const json = JSON.parse(segment.data);
+      return {
+        ...segment,
+        data: JSON.stringify({ ...json, Description: prefix + description }),
+      };
+    }
+    return segment;
+  });
+  const written = write(original, {
+    ...parsed,
+    raw: { format: 'webp', segments },
+  });
+  if (!written.ok) throw new Error(`${filename} did not write`);
+  return { data: written.value, imageDescription: prefix + description };
+}
 
+describe('NovelAI Description', () => {
+  // Texts the reader used to change (trimmed, dropped when empty, split at
+  // "word: "), in the V3 layout (no NUL bytes) and the V5 one
   const cases: [file: string, description: string][] = [
     ['novelai-v3.webp', ''],
     ['novelai-v3.webp', ' 1girl, solo'],
@@ -672,20 +676,34 @@ describe('NovelAI Description through PNG', () => {
 
   for (const [filename, description] of cases) {
     it(`should keep ${JSON.stringify(description)} from ${filename}`, () => {
-      const webp = withDescription(filename, description);
+      const { data, imageDescription } = novelaiWebpWithDescription(
+        filename,
+        description,
+      );
+      const webp = read(data, { strict: true });
       expect(webp.status).toBe('success');
-      if (webp.status !== 'success') return;
+      if (webp.status !== 'success' || webp.raw.format !== 'webp') return;
 
+      // The reader returns the ImageDescription as written...
+      expect(
+        webp.raw.segments.find((s) => s.source.type === 'exifImageDescription'),
+      ).toEqual({
+        source: { type: 'exifImageDescription' },
+        data: imageDescription,
+      });
+
+      // ...the PNG Description holds the same text...
       const png = write(createMinimalPng(), webp);
       expect(png.ok).toBe(true);
       if (!png.ok) return;
       const pngRead = read(png.value, { strict: true });
       expect(pngRead.status).toBe('success');
       if (pngRead.status !== 'success' || pngRead.raw.format !== 'png') return;
+      expect(
+        pngRead.raw.chunks.find((c) => c.keyword === 'Description')?.text,
+      ).toBe(description);
 
-      const chunk = pngRead.raw.chunks.find((c) => c.keyword === 'Description');
-      expect(chunk?.text).toBe(description);
-
+      // ...and the WebP written from that PNG matches the original
       const back = write(createMinimalWebp(), pngRead);
       expect(back.ok).toBe(true);
       if (!back.ok) return;
@@ -745,4 +763,30 @@ describe('NovelAI PNG and WebP of the same request', () => {
     expect(actual).toEqual(expected);
     expect(actual.hasTime).toBe(true);
   });
+});
+
+describe('IFD0 ASCII tag text', () => {
+  // Cameras may pad ImageDescription with spaces, and NovelAI writes an
+  // empty Description as a bare NUL: both values are kept
+  for (const text of ['     ', '']) {
+    it(`should keep a tag that holds ${text ? 'whitespace only' : 'nothing'}`, () => {
+      const raw = {
+        format: 'jpeg' as const,
+        segments: [
+          { source: { type: 'exifImageDescription' as const }, data: text },
+        ],
+      };
+      const written = write(createMinimalJpeg(), {
+        status: 'unrecognized',
+        raw,
+      });
+      expect(written.ok).toBe(true);
+      if (!written.ok) return;
+
+      const reread = read(written.value, { strict: true });
+      expect(reread.status).toBe('unrecognized');
+      if (reread.status !== 'unrecognized') return;
+      expectRawEqual(reread.raw, raw);
+    });
+  }
 });

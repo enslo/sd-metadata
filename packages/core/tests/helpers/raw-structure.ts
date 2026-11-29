@@ -25,8 +25,7 @@ type SegmentPattern = MetadataSegmentSource['type'][];
 
 const EXPECTED_TO_JPEG_WEBP: Record<GenerationSoftware, SegmentPattern[]> = {
   // NovelAI: DocumentName, ImageDescription, Software and UserComment, the
-  // layout of its own WebP files. An empty Description leaves an empty
-  // ImageDescription, which the reader drops (the JSON still holds it).
+  // layout of its own WebP files (an empty Description is an empty tag)
   novelai: [
     [
       'exifDocumentName',
@@ -34,7 +33,6 @@ const EXPECTED_TO_JPEG_WEBP: Record<GenerationSoftware, SegmentPattern[]> = {
       'exifSoftware',
       'exifUserComment',
     ],
-    ['exifDocumentName', 'exifSoftware', 'exifUserComment'],
   ],
 
   // A1111-family: UserComment only

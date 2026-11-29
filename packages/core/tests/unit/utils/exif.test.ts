@@ -122,9 +122,11 @@ function asciiPrefixed(bytes: Uint8Array | number[]): Uint8Array {
  */
 function buildAsciiTagTiff(tag: number, text: string): Uint8Array {
   const textBytes = new TextEncoder().encode(`${text}\0`);
-  // 8 header + 2 entry count + 12 entry + 4 next-IFD pointer
-  const valueOffset = 26;
-  const data = new Uint8Array(valueOffset + textBytes.length);
+  // A value of up to four bytes sits in the entry itself; a longer one
+  // after 8 header + 2 entry count + 12 entry + 4 next-IFD pointer
+  const inline = textBytes.length <= 4;
+  const valueOffset = inline ? 18 : 26;
+  const data = new Uint8Array(inline ? 26 : valueOffset + textBytes.length);
   const view = new DataView(data.buffer);
 
   data.set([0x49, 0x49], 0); // "II" (little-endian)
@@ -134,7 +136,7 @@ function buildAsciiTagTiff(tag: number, text: string): Uint8Array {
   view.setUint16(10, tag, true);
   view.setUint16(12, 2, true); // ASCII
   view.setUint32(14, textBytes.length, true);
-  view.setUint32(18, valueOffset, true);
+  if (!inline) view.setUint32(18, valueOffset, true);
   view.setUint32(22, 0, true); // No next IFD
   data.set(textBytes, valueOffset);
 
@@ -426,6 +428,19 @@ describe('Exif Utils - Decoding', () => {
       expect(parseExifMetadataSegments(tiffData)).toEqual(segments);
     });
 
+    it('should keep an empty DocumentName or Software', () => {
+      for (const [tag, type] of [
+        [DOCUMENT_NAME_TAG, 'exifDocumentName'],
+        [SOFTWARE_TAG, 'exifSoftware'],
+      ] as const) {
+        const tiffData = buildAsciiTagTiff(tag, '');
+
+        expect(parseExifMetadataSegments(tiffData)).toEqual([
+          { source: { type }, data: '' },
+        ]);
+      }
+    });
+
     it('should not look for a label in DocumentName or Software', () => {
       for (const tag of [DOCUMENT_NAME_TAG, SOFTWARE_TAG]) {
         const tiffData = buildAsciiTagTiff(tag, 'Workflow: {"nodes": []}');
@@ -469,6 +484,64 @@ describe('Exif Utils - Decoding', () => {
       expect(parseExifMetadataSegments(tiffData)).toEqual([
         { source: { type: 'exifUserComment' }, data: 'café' },
       ]);
+    });
+
+    it('should keep leading and trailing whitespace of a tag', () => {
+      const tiffData = buildAsciiTagTiff(
+        IMAGE_DESCRIPTION_TAG,
+        ' 1girl, solo\n',
+      );
+
+      expect(parseExifMetadataSegments(tiffData)).toEqual([
+        { source: { type: 'exifImageDescription' }, data: ' 1girl, solo\n' },
+      ]);
+    });
+
+    it('should keep a tag that holds whitespace only', () => {
+      const tiffData = buildAsciiTagTiff(IMAGE_DESCRIPTION_TAG, '   ');
+
+      expect(parseExifMetadataSegments(tiffData)).toEqual([
+        { source: { type: 'exifImageDescription' }, data: '   ' },
+      ]);
+    });
+
+    it('should keep an empty tag', () => {
+      // NovelAI writes an empty Description as a bare NUL
+      const tiffData = buildAsciiTagTiff(IMAGE_DESCRIPTION_TAG, '');
+
+      expect(parseExifMetadataSegments(tiffData)).toEqual([
+        { source: { type: 'exifImageDescription' }, data: '' },
+      ]);
+    });
+
+    it('should not take "word: " in front of plain text for a label', () => {
+      // A NovelAI V3 prompt: no NUL bytes in front, unlike later versions
+      const tiffData = buildAsciiTagTiff(
+        IMAGE_DESCRIPTION_TAG,
+        'artist: wlop, 1girl',
+      );
+
+      const result = parseExifMetadataSegments(tiffData);
+
+      expect(result).toHaveLength(1);
+      expect(result.at(0)?.source).toEqual({ type: 'exifImageDescription' });
+      expect(result.at(0)?.data).toBe('artist: wlop, 1girl');
+    });
+
+    it('should take "Word: " in front of JSON for a label', () => {
+      // save-image-extended: ImageDescription "Workflow: {...}"
+      const tiffData = buildAsciiTagTiff(
+        IMAGE_DESCRIPTION_TAG,
+        'Workflow: {"nodes": []}',
+      );
+
+      const result = parseExifMetadataSegments(tiffData);
+
+      expect(result.at(0)?.source).toEqual({
+        type: 'exifImageDescription',
+        prefix: 'Workflow',
+      });
+      expect(result.at(0)?.data).toBe('{"nodes": []}');
     });
 
     it('should return empty array for invalid TIFF (bad byte order)', () => {
@@ -828,6 +901,19 @@ describe('Exif Utils - Round-trip', () => {
         source: { type: 'exifUserComment', encoding: 'utf8' },
         data: '{"Description":"\\u0000\\u0000\\u0000\\u00001girl, #テスト"}',
       },
+    ];
+
+    const encoded = buildExifTiffData(segments);
+    const decoded = parseExifMetadataSegments(encoded);
+
+    expect(decoded).toEqual(segments);
+  });
+
+  it('should preserve whitespace and label-like text through encode-decode cycle', () => {
+    const segments: MetadataSegment[] = [
+      { source: { type: 'exifImageDescription' }, data: 'artist: wlop\n' },
+      { source: { type: 'exifMake' }, data: '  ' },
+      { source: { type: 'exifModel' }, data: '' },
     ];
 
     const encoded = buildExifTiffData(segments);
