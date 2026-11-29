@@ -634,7 +634,9 @@ describe('NovelAI Description through PNG', () => {
     if (parsed.status !== 'success' || parsed.raw.format !== 'webp') {
       throw new Error(`${filename} did not parse`);
     }
-    const prefix = filename === 'novelai-v3.webp' ? '' : '\0\0\0\0';
+    // NovelAI prefixes a non-empty Description from V4 on
+    const prefix =
+      filename === 'novelai-v3.webp' || description === '' ? '' : '\0\0\0\0';
     const segments = parsed.raw.segments.map((segment) => {
       if (segment.source.type === 'exifImageDescription') {
         return {
@@ -693,4 +695,54 @@ describe('NovelAI Description through PNG', () => {
       expectNovelAIRawEqual(backRead.raw, webp.raw);
     });
   }
+});
+
+describe('NovelAI PNG and WebP of the same request', () => {
+  // novelai-v3-i2i-empty.png and .webp: the same img2img request, saved
+  // once in each format. They differ only in what each generation draws
+  // anew, and in the spelling of the time key, which NovelAI writes as
+  // "Generation time" to PNG and "Generation_time" to a V3 WebP; the
+  // converter keeps the spelling of its source.
+  const PER_GENERATION = ['seed', 'extra_noise_seed', 'signed_hash'];
+
+  /** Segments by source, the UserComment JSON parsed */
+  const describeWebp = (data: Uint8Array) => {
+    const parsed = read(data, { strict: true });
+    if (parsed.status !== 'success' || parsed.raw.format !== 'webp') {
+      throw new Error('not a NovelAI WebP');
+    }
+    const segments = Object.fromEntries(
+      parsed.raw.segments.map((s) => [s.source.type, s]),
+    );
+    const { exifUserComment, ...tags } = segments;
+    const json = JSON.parse(exifUserComment?.data ?? '{}');
+    const comment = JSON.parse(json.Comment);
+    for (const key of PER_GENERATION) delete comment[key];
+    const time = json['Generation time'] ?? json.Generation_time;
+    delete json['Generation time'];
+    delete json.Generation_time;
+    return {
+      tags,
+      commentSource: exifUserComment?.source,
+      outer: { ...json, Comment: comment },
+      hasTime: typeof time === 'string',
+    };
+  };
+
+  it('should convert the PNG into what NovelAI writes to the WebP', () => {
+    const png = read(loadSample('png', 'novelai-v3-i2i-empty.png'), {
+      strict: true,
+    });
+    const converted = write(createMinimalWebp(), png);
+    expect(converted.ok).toBe(true);
+    if (!converted.ok) return;
+
+    const actual = describeWebp(converted.value);
+    const expected = describeWebp(
+      loadSample('webp', 'novelai-v3-i2i-empty.webp'),
+    );
+
+    expect(actual).toEqual(expected);
+    expect(actual.hasTime).toBe(true);
+  });
 });

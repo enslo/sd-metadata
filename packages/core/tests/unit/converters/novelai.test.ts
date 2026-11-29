@@ -5,17 +5,32 @@ import {
 } from '../../../src/converters/novelai';
 import type { MetadataSegment, PngTextChunk } from '../../../src/types';
 
+/** Comment JSON of V4 and later, which carries `v4_prompt` */
+const V4_COMMENT =
+  '{"prompt": "1girl", "v4_prompt": {"caption": {"base_caption": "1girl", "char_captions": []}}}';
+
+/** Comment JSON of V3, without `v4_prompt` */
+const V3_COMMENT = '{"prompt": "1girl"}';
+
 /**
- * PNG chunks as NovelAI writes them, with the given generation time key
+ * PNG chunks as NovelAI writes them
+ *
+ * @param timeKey - Generation time key ("Generation_time" in older V3 PNGs)
+ * @param comment - Comment JSON, V4 and later by default
+ * @param description - Description text
  */
-function novelaiChunks(timeKey: string): PngTextChunk[] {
+function novelaiChunks(
+  timeKey: string,
+  comment = V4_COMMENT,
+  description = '1girl',
+): PngTextChunk[] {
   return [
     { type: 'tEXt', keyword: 'Title', text: 'NovelAI generated image' },
-    { type: 'tEXt', keyword: 'Description', text: '1girl' },
+    { type: 'tEXt', keyword: 'Description', text: description },
     { type: 'tEXt', keyword: 'Software', text: 'NovelAI' },
     { type: 'tEXt', keyword: 'Source', text: 'NovelAI Diffusion V5 70AB5786' },
     { type: 'tEXt', keyword: timeKey, text: '1.5' },
-    { type: 'tEXt', keyword: 'Comment', text: '{"prompt": "1girl"}' },
+    { type: 'tEXt', keyword: 'Comment', text: comment },
   ];
 }
 
@@ -79,7 +94,7 @@ describe('NovelAI converter', () => {
 
     it('should keep the V3 layout: Generation_time and no NUL prefix', () => {
       const segments = convertNovelaiPngToSegments(
-        novelaiChunks('Generation_time'),
+        novelaiChunks('Generation_time', V3_COMMENT),
       );
 
       expect(segments[1]?.data).toBe('1girl');
@@ -94,6 +109,26 @@ describe('NovelAI converter', () => {
       ]);
       expect(json.Description).toBe('1girl');
       expect(json.Generation_time).toBe('1.5');
+    });
+
+    it('should leave out the NUL prefix for a V3 PNG spelled "Generation time"', () => {
+      // Current V3 PNGs use the V4 spelling (novelai-v3-i2i-empty.png)
+      const segments = convertNovelaiPngToSegments(
+        novelaiChunks('Generation time', V3_COMMENT),
+      );
+
+      expect(segments[1]?.data).toBe('1girl');
+      expect(JSON.parse(segments[3]?.data ?? '').Description).toBe('1girl');
+    });
+
+    it('should leave out the NUL prefix for an empty Description', () => {
+      // V4 and later do not prefix it (novelai-*-i2i-empty.webp)
+      const segments = convertNovelaiPngToSegments(
+        novelaiChunks('Generation time', V4_COMMENT, ''),
+      );
+
+      expect(segments[1]?.data).toBe('');
+      expect(JSON.parse(segments[3]?.data ?? '').Description).toBe('');
     });
 
     it('should leave out the tags whose chunks are missing', () => {

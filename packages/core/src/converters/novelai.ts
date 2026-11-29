@@ -21,7 +21,8 @@ const NOVELAI_SOFTWARE = 'NovelAI';
  * - Description: short prompt
  * - Software: \"NovelAI\"
  * - Source: version info
- * - Generation time: time ("Generation_time" in V3)
+ * - Generation time: time ("Generation_time" in older V3 PNGs and in V3
+ *   WebPs; the spelling is carried over as it is)
  * - Comment: full JSON parameters
  *
  * The segments follow the Exif layout of NovelAI's own WebP files (see
@@ -31,9 +32,11 @@ const NOVELAI_SOFTWARE = 'NovelAI';
  * - Software: Source
  * - UserComment: every chunk as JSON, UTF-8 behind the ASCII prefix
  *
- * V4 and later prefix the Description with four NUL bytes, both in the
- * ImageDescription and in the JSON; V3 does not. The "Generation_time"
- * spelling marks V3 output, so the prefix is left out for it.
+ * V4 and later prefix a Description with four NUL bytes, both in the
+ * ImageDescription and in the JSON; V3 does not, and neither version
+ * prefixes an empty one (samples/webp/novelai-*-i2i-empty.webp). V4 and
+ * later are told apart by the `v4_prompt` of the Comment JSON: the
+ * generation time spelling cannot tell, since V3 PNGs use both.
  *
  * @param chunks - PNG text chunks
  * @returns Metadata segments for JPEG/WebP
@@ -45,8 +48,8 @@ export function convertNovelaiPngToSegments(
   const title = find('Title');
   const description = find('Description');
   const source = find('Source');
-  const isV3 = chunks.some((c) => c.keyword === 'Generation_time');
-  const descriptionPrefix = isV3 ? '' : '\0\0\0\0';
+  const descriptionPrefix =
+    description?.text && isV4OrLater(find('Comment')?.text) ? '\0\0\0\0' : '';
 
   const segments: Array<MetadataSegment | undefined> = [
     title && { source: { type: 'exifDocumentName' }, data: title.text },
@@ -61,6 +64,17 @@ export function convertNovelaiPngToSegments(
     },
   ];
   return segments.filter((segment) => segment !== undefined);
+}
+
+/**
+ * Whether a Comment JSON comes from V4 or later, which add `v4_prompt`
+ *
+ * @param comment - Text of the Comment chunk, if any
+ */
+function isV4OrLater(comment: string | undefined): boolean {
+  if (comment === undefined) return false;
+  const parsed = parseJson(comment);
+  return parsed.ok && parsed.type === 'object' && 'v4_prompt' in parsed.value;
 }
 
 /**
