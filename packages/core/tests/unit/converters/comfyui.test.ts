@@ -197,3 +197,71 @@ describe('ComfyUI converter - unlabelled tags next to a UserComment', () => {
     ]);
   });
 });
+
+describe('ComfyUI converter - A1111-style text without a graph', () => {
+  // Save Image (LoraManager) and comfy-image-saver write this text; the
+  // image is ComfyUI, but the text is its metadata
+  const PARAMETERS =
+    '1girl, solo\nNegative prompt: lowres\nSteps: 20, Sampler: Euler a, Seed: 1, Size: 1024x1024, Version: ComfyUI';
+  const PARAMETERS_CHUNK: PngTextChunk = {
+    type: 'tEXt',
+    keyword: 'parameters',
+    text: PARAMETERS,
+    encoding: 'latin1',
+  };
+  const USER_COMMENT: MetadataSegment = {
+    source: { type: 'exifUserComment' },
+    data: PARAMETERS,
+  };
+
+  it('should write the text and the workflow in the layout of Save Image (LoraManager)', () => {
+    const segments = convertComfyUIPngToSegments([
+      PARAMETERS_CHUNK,
+      WORKFLOW_CHUNK,
+    ]);
+
+    expect(segments).toEqual([
+      {
+        source: { type: 'exifImageDescription', prefix: 'Workflow:' },
+        data: WORKFLOW,
+      },
+      USER_COMMENT,
+    ]);
+  });
+
+  it('should write the text alone to UserComment', () => {
+    expect(convertComfyUIPngToSegments([PARAMETERS_CHUNK])).toEqual([
+      USER_COMMENT,
+    ]);
+  });
+
+  it('should read the text and the workflow back into PNG chunks', () => {
+    const chunks = convertComfyUISegmentsToPng([
+      {
+        source: { type: 'exifImageDescription', prefix: 'Workflow:' },
+        data: WORKFLOW,
+      },
+      USER_COMMENT,
+    ]);
+
+    expect(chunks).toEqual([PARAMETERS_CHUNK, WORKFLOW_CHUNK]);
+  });
+
+  it('should read the text alone back into a parameters chunk', () => {
+    expect(convertComfyUISegmentsToPng([USER_COMMENT])).toEqual([
+      PARAMETERS_CHUNK,
+    ]);
+  });
+
+  it('should keep converting the graph when a labelled prompt is next to the text', () => {
+    // comfy-image-saver with embed_workflow on: the graph carries the
+    // metadata, as for its PNG
+    const chunks = convertComfyUISegmentsToPng([
+      { source: { type: 'exifMake', prefix: 'workflow:' }, data: WORKFLOW },
+      { source: { type: 'exifModel', prefix: 'prompt:' }, data: PROMPT },
+      USER_COMMENT,
+    ]);
+
+    expect(chunks).toEqual(EXPECTED_CHUNKS);
+  });
+});

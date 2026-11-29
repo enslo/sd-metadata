@@ -253,6 +253,11 @@ export interface BasicComfyUIMetadata extends BaseMetadata {
    *
    * Always present in all image formats (PNG, JPEG, WebP).
    * Structure: Record<nodeId, ComfyNode> where ComfyNode contains inputs and class_type.
+   *
+   * Empty for a ComfyUI image without the API prompt graph: a save that
+   * stored only the UI workflow, or a save node that wrote A1111-style
+   * text instead (Save Image (LoraManager), comfy-image-saver), whose
+   * fields are then read from that text.
    */
   nodes: ComfyNodeGraph;
 }

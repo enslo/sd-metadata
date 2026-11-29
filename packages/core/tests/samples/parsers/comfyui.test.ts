@@ -875,11 +875,12 @@ describe('ComfyUI Parsers - Samples', () => {
 
       // Save Image (LoraManager) writes A1111-style text to `parameters` and,
       // with embed_workflow on, the UI workflow to `workflow`. There is no
-      // API prompt graph, so the text is what is read. With
-      // add_loras_to_prompt off, the LoRAs are only keys of the Hashes JSON:
-      // a name and a hash, no strength
+      // API prompt graph, so the text is what is read, and the image stays
+      // ComfyUI with an empty graph. With add_loras_to_prompt off, the LoRAs
+      // are only keys of the Hashes JSON: a name and a hash, no strength
       expect(meta).toEqual({
-        software: 'sd-webui',
+        software: 'comfyui',
+        nodes: {},
         prompt:
           'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v,',
         negativePrompt:
@@ -913,7 +914,8 @@ describe('ComfyUI Parsers - Samples', () => {
 
       // embed_workflow off: the `parameters` chunk alone
       expect(meta).toEqual({
-        software: 'sd-webui',
+        software: 'comfyui',
+        nodes: {},
         prompt:
           'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v,',
         negativePrompt:
@@ -951,7 +953,8 @@ describe('ComfyUI Parsers - Samples', () => {
       // LECO_BadHands, inactive in the loader, is in neither the tags nor
       // the Hashes JSON, which gives the hashes of the other two
       expect(meta).toEqual({
-        software: 'sd-webui',
+        software: 'comfyui',
+        nodes: {},
         prompt:
           'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v, \n<lora:LECO_GoodHands:-0.6> <lora:8be1e5d2cc7cd938037337603fb51565:0.75>',
         negativePrompt:
@@ -1164,8 +1167,11 @@ describe('ComfyUI Parsers - Samples', () => {
         'comfyui-comfy-image-saver.webp',
       );
 
+      // Image Saver without embed_workflow writes only its A1111-style text,
+      // whose Version names ComfyUI: no graph, so the graph is empty
       expect(meta).toEqual({
-        software: 'sd-webui',
+        software: 'comfyui',
+        nodes: {},
         prompt: 'unknown',
         negativePrompt: 'unknown',
         width: 512,
@@ -1191,9 +1197,10 @@ describe('ComfyUI Parsers - Samples', () => {
 
       // Save Image (LoraManager) writes A1111-style text to UserComment and,
       // with embed_workflow on, the UI workflow to ImageDescription as
-      // "Workflow:{...}"
+      // "Workflow:{...}"; read as ComfyUI with an empty graph, like its PNG
       expect(meta).toEqual({
-        software: 'sd-webui',
+        software: 'comfyui',
+        nodes: {},
         prompt:
           'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v,',
         negativePrompt:
@@ -1319,8 +1326,11 @@ describe('ComfyUI Parsers - Samples', () => {
         'comfyui-comfy-image-saver.jpeg',
       );
 
+      // Image Saver without embed_workflow writes only its A1111-style text,
+      // whose Version names ComfyUI: no graph, so the graph is empty
       expect(meta).toEqual({
-        software: 'sd-webui',
+        software: 'comfyui',
+        nodes: {},
         prompt: 'unknown',
         negativePrompt: 'unknown',
         width: 512,
@@ -1575,7 +1585,8 @@ describe('ComfyUI Parsers - Samples', () => {
       // there: Save Image (LoraManager) stores the workflow in PNG and WebP
       // only
       expect(meta).toEqual({
-        software: 'sd-webui',
+        software: 'comfyui',
+        nodes: {},
         prompt:
           'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v,',
         negativePrompt:

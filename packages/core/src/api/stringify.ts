@@ -149,11 +149,22 @@ function buildSettingsLine(
 }
 
 /**
+ * Whether a ComfyUI result was read from A1111-style text: its node graph is
+ * empty, as for a save node that wrote such text and no API prompt graph
+ * (a save that stored only the UI workflow has no text to transcribe)
+ */
+function isTextOnlyComfyUI(metadata: GenerationMetadata): boolean {
+  return (
+    metadata.software === 'comfyui' && Object.keys(metadata.nodes).length === 0
+  );
+}
+
+/**
  * Return the A1111 text of a parse result as the tool wrote it
  *
- * Applies to software whose metadata parseA1111 reads, when the text
- * (`parameters` chunk, Exif UserComment, or a video's description tag) is
- * not JSON. Only line endings
+ * Applies to software whose metadata parseA1111 reads, and to ComfyUI
+ * results read from such text, when the text (`parameters` chunk, Exif
+ * UserComment, or a video's description tag) is not JSON. Only line endings
  * are normalized, so keys the parser does not model (`Version`,
  * `Civitai resources`, Fooocus's `Raw prompt`, …) survive.
  *
@@ -163,7 +174,12 @@ function transcribeA1111(result: {
   metadata: GenerationMetadata;
   raw: RawMetadata | VideoRawMetadata;
 }): string | undefined {
-  if (!A1111_SOFTWARE.has(result.metadata.software)) return undefined;
+  if (
+    !A1111_SOFTWARE.has(result.metadata.software) &&
+    !isTextOnlyComfyUI(result.metadata)
+  ) {
+    return undefined;
+  }
 
   const { raw } = result;
   const entries =

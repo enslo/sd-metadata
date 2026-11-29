@@ -20,7 +20,7 @@ const CUT_OFF_GRAPH =
 
 describe('parseMetadata - ComfyUI and CivitAI fallbacks', () => {
   it('reads the A1111 text of a PNG that carries a workflow but no prompt graph', () => {
-    // A ComfyUI save node with prompt embedding off writes parameters + workflow
+    // Save Image (LoraManager) writes parameters + workflow, no prompt graph
     const result = parseMetadata({
       parameters: A1111_TEXT,
       workflow: UI_WORKFLOW,
@@ -28,7 +28,11 @@ describe('parseMetadata - ComfyUI and CivitAI fallbacks', () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.software).toBe('sd-webui');
+    // Still ComfyUI, with an empty graph, as for a workflow that comes alone
+    expect(result.value.software).toBe('comfyui');
+    expect(result.value.software === 'comfyui' && result.value.nodes).toEqual(
+      {},
+    );
     expect(result.value.prompt).toBe('1girl, solo');
     expect(result.value.sampling?.steps).toBe(20);
   });
@@ -60,7 +64,20 @@ describe('parseMetadata - ComfyUI and CivitAI fallbacks', () => {
       UserComment: `${A1111_TEXT}, Version: ComfyUI`,
     });
 
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.software).toBe('comfyui');
+    expect(result.value.software === 'comfyui' && result.value.nodes).toEqual(
+      {},
+    );
+    expect(result.value.prompt).toBe('1girl, solo');
+  });
+
+  it('keeps reading the text of an A1111 tool whose Version is not ComfyUI', () => {
+    const result = parseMetadata({
+      parameters: `${A1111_TEXT}, Version: v1.10.1`,
+    });
+
     expect(result.ok && result.value.software).toBe('sd-webui');
-    expect(result.ok && result.value.prompt).toBe('1girl, solo');
   });
 });

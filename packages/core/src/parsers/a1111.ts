@@ -1,5 +1,6 @@
 import type { GenerationSoftware, LoraSettings } from '../types';
 import { Result } from '../types';
+import { isA1111Text } from '../utils/a1111-text';
 import type { EntryRecord } from '../utils/entries';
 import { parseJson } from '../utils/json';
 import {
@@ -47,10 +48,7 @@ export const A1111_SOFTWARE: ReadonlySet<string> = new Set(A1111_SOFTWARE_LIST);
  */
 export function hasA1111Text(entries: EntryRecord): boolean {
   const text = entries.parameters ?? entries.UserComment;
-  return (
-    text !== undefined &&
-    (text.includes('Steps:') || text.includes('Negative prompt:'))
-  );
+  return text !== undefined && isA1111Text(text);
 }
 
 /**
@@ -62,7 +60,8 @@ export function hasA1111Text(entries: EntryRecord): boolean {
  * - SD.Next
  * - Civitai (A1111 text fallback)
  * - Fooocus (a1111 metadata scheme)
- * - ComfyUI save nodes that write A1111-style text (detected as sd-webui)
+ * - ComfyUI save nodes that write A1111-style text (reported as comfyui
+ *   with an empty node graph)
  *
  * Format:
  * ```
