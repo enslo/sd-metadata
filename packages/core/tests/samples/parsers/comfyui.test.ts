@@ -875,7 +875,9 @@ describe('ComfyUI Parsers - Samples', () => {
 
       // Save Image (LoraManager) writes A1111-style text to `parameters` and,
       // with embed_workflow on, the UI workflow to `workflow`. There is no
-      // API prompt graph, so the text is what is read
+      // API prompt graph, so the text is what is read. With
+      // add_loras_to_prompt off, the LoRAs are only keys of the Hashes JSON:
+      // a name and a hash, no strength
       expect(meta).toEqual({
         software: 'sd-webui',
         prompt:
@@ -895,6 +897,11 @@ describe('ComfyUI Parsers - Samples', () => {
           seed: '584254966786310',
           clipSkip: 1,
         },
+        loras: [
+          { name: 'LECO_GoodHands', hash: 'BA19C53AEE' },
+          { name: 'LECO_BadHands', hash: 'D63DDE547C' },
+          { name: '8be1e5d2cc7cd938037337603fb51565', hash: 'FED2FF2EF9' },
+        ],
       });
     });
 
@@ -924,6 +931,11 @@ describe('ComfyUI Parsers - Samples', () => {
           seed: '669106401983368',
           clipSkip: 1,
         },
+        loras: [
+          { name: 'LECO_GoodHands', hash: 'BA19C53AEE' },
+          { name: 'LECO_BadHands', hash: 'D63DDE547C' },
+          { name: '8be1e5d2cc7cd938037337603fb51565', hash: 'FED2FF2EF9' },
+        ],
       });
     });
 
@@ -937,7 +949,7 @@ describe('ComfyUI Parsers - Samples', () => {
       // the prompt, one value each (the model strength; the clip strengths
       // -0.55 and 0.75 of the Lora Loader (LoraManager) are not written).
       // LECO_BadHands, inactive in the loader, is in neither the tags nor
-      // the Hashes JSON
+      // the Hashes JSON, which gives the hashes of the other two
       expect(meta).toEqual({
         software: 'sd-webui',
         prompt:
@@ -958,8 +970,12 @@ describe('ComfyUI Parsers - Samples', () => {
           clipSkip: 1,
         },
         loras: [
-          { name: 'LECO_GoodHands', weight: -0.6 },
-          { name: '8be1e5d2cc7cd938037337603fb51565', weight: 0.75 },
+          { name: 'LECO_GoodHands', weight: -0.6, hash: 'BA19C53AEE' },
+          {
+            name: '8be1e5d2cc7cd938037337603fb51565',
+            weight: 0.75,
+            hash: 'FED2FF2EF9',
+          },
         ],
       });
     });
@@ -1195,6 +1211,11 @@ describe('ComfyUI Parsers - Samples', () => {
           seed: '350010374508039',
           clipSkip: 1,
         },
+        loras: [
+          { name: 'LECO_GoodHands', hash: 'BA19C53AEE' },
+          { name: 'LECO_BadHands', hash: 'D63DDE547C' },
+          { name: '8be1e5d2cc7cd938037337603fb51565', hash: 'FED2FF2EF9' },
+        ],
       });
     });
   });
@@ -1572,6 +1593,11 @@ describe('ComfyUI Parsers - Samples', () => {
           seed: '145429234371712',
           clipSkip: 1,
         },
+        loras: [
+          { name: 'LECO_GoodHands', hash: 'BA19C53AEE' },
+          { name: 'LECO_BadHands', hash: 'D63DDE547C' },
+          { name: '8be1e5d2cc7cd938037337603fb51565', hash: 'FED2FF2EF9' },
+        ],
       });
     });
   });

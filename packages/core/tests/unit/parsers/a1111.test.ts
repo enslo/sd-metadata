@@ -281,7 +281,9 @@ Steps: 20, Hashes: {"model": "f116b0c78f", "lora:a": "59d5706a66"}, Civitai reso
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value.sampling?.clipSkip).toBe(2);
-      expect(result.value.loras).toBeUndefined();
+      // The LoRA hash follows a comma inside the Hashes object, and the
+      // Civitai resources hold no LoRA
+      expect(result.value.loras).toEqual([{ name: 'a', hash: '59d5706a66' }]);
     }
   });
 
@@ -406,6 +408,84 @@ Steps: 20, Civitai resources: [{"type":"checkpoint","modelVersionId":1,"modelNam
       expect(result.value.loras).toEqual([
         { name: 'Hands XL + ZIB', weight: 0.95 },
         { name: 'Detailed', weight: 0.4 },
+      ]);
+    }
+  });
+
+  it('should attach the hashes of the Hashes JSON to tags by name', () => {
+    // Save Image (LoraManager) with add_loras_to_prompt on
+    const parameters = `1girl, solo,
+<lora:LECO_GoodHands:-0.6> <lora:Smooth_Booster_v5:0.75>
+Negative prompt: worst quality
+Steps: 20, Model hash: F116B0C78F, Hashes: {"model":"F116B0C78F","LORA:LECO_GoodHands":"BA19C53AEE","LORA:Smooth_Booster_v5":"C121DD9572"}, Version: ComfyUI`;
+
+    const result = parseA1111(createA1111Entry(parameters), 'sd-webui');
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.loras).toEqual([
+        { name: 'LECO_GoodHands', weight: -0.6, hash: 'BA19C53AEE' },
+        { name: 'Smooth_Booster_v5', weight: 0.75, hash: 'C121DD9572' },
+      ]);
+    }
+  });
+
+  it('should prefer Lora hashes to the Hashes JSON for tags', () => {
+    const parameters = `1girl <lora:LECO_GoodHands:-0.8> <lora:Smooth_Booster_v5:0.5>
+Steps: 20, Lora hashes: "LECO_GoodHands: fe3806374a03", Hashes: {"lora:LECO_GoodHands":"BA19C53AEE","lora:Smooth_Booster_v5":"C121DD9572"}`;
+
+    const result = parseA1111(createA1111Entry(parameters), 'sd-webui');
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      // The JSON only fills the hash Lora hashes does not give
+      expect(result.value.loras).toEqual([
+        { name: 'LECO_GoodHands', weight: -0.8, hash: 'fe3806374a03' },
+        { name: 'Smooth_Booster_v5', weight: 0.5, hash: 'C121DD9572' },
+      ]);
+    }
+  });
+
+  it('should read the LoRAs of the Hashes JSON, without weights, when nothing else lists them', () => {
+    // Save Image (LoraManager) with add_loras_to_prompt off
+    const parameters = `1girl, solo,
+Negative prompt: worst quality
+Steps: 20, Model hash: F116B0C78F, Hashes: {"model":"F116B0C78F","LORA:LECO_GoodHands":"BA19C53AEE","LORA:8be1e5d2cc7cd938037337603fb51565":"FED2FF2EF9","embed:EasyNegative":"C74B4E810B"}, Version: ComfyUI`;
+
+    const result = parseA1111(createA1111Entry(parameters), 'sd-webui');
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      // model and embed: keys are not LoRAs
+      expect(result.value.loras).toEqual([
+        { name: 'LECO_GoodHands', hash: 'BA19C53AEE' },
+        { name: '8be1e5d2cc7cd938037337603fb51565', hash: 'FED2FF2EF9' },
+      ]);
+    }
+  });
+
+  it('should prefer the LoRAs of Civitai resources to the Hashes JSON', () => {
+    const parameters = `test
+Steps: 20, Hashes: {"LORA:LECO_GoodHands":"BA19C53AEE"}, Civitai resources: [{"type":"lora","weight":0.4,"modelVersionId":3,"modelName":"Detailed"}]`;
+
+    const result = parseA1111(createA1111Entry(parameters), 'civitai');
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.loras).toEqual([{ name: 'Detailed', weight: 0.4 }]);
+    }
+  });
+
+  it('should skip Hashes JSON entries without a name or a string hash', () => {
+    const parameters = `test
+Steps: 20, Hashes: {"LORA:":"BA19C53AEE","LORA:LECO_BadHands":null,"lora:LECO_GoodHands":"D63DDE547C"}`;
+
+    const result = parseA1111(createA1111Entry(parameters), 'sd-webui');
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.loras).toEqual([
+        { name: 'LECO_GoodHands', hash: 'D63DDE547C' },
       ]);
     }
   });
