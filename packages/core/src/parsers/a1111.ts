@@ -72,9 +72,10 @@ export function hasA1111Text(entries: EntryRecord): boolean {
  * ```
  *
  * LoRAs are read from the `<lora:…>` tags of the positive prompt (with
- * hashes from `Lora hashes`), or, for tools that write no tags, from
- * Fooocus's `Lora weights`, SaveImageWithMetaData's `Lora_N …` keys or
- * CivitAI's `Civitai resources` list.
+ * hashes from `Lora hashes` or the `Hashes` JSON), or, for tools that write
+ * no tags, from Fooocus's `Lora weights`, SaveImageWithMetaData's `Lora_N …`
+ * keys, CivitAI's `Civitai resources` list or, last, the `lora:` keys of the
+ * `Hashes` JSON.
  *
  * @param entries - Metadata entries
  * @param software - Pre-detected software identifier from detectSoftware()
@@ -170,20 +171,27 @@ export function parseA1111(
  *
  * One source per file, tried in order:
  * 1. `<lora:…>` tags in the positive prompt (sd-webui, Forge family,
- *    SD.Next, Easy reForge), hashes from `Lora hashes`
+ *    SD.Next, Easy reForge, Save Image (LoraManager) with
+ *    add_loras_to_prompt on), hashes from `Lora hashes`, else from the
+ *    `Hashes` JSON
  * 2. Fooocus a1111 scheme: `Lora weights: "name: w, …"` plus `Lora hashes`
  * 3. ComfyUI-SaveImageWithMetaData: `Lora_N Model name` / `Model hash` /
  *    `Strength model` / `Strength clip`, N counted from 0
  * 4. CivitAI: `Civitai resources: [{type:"lora", modelName, weight}]`
+ * 5. Save Image (LoraManager): the `lora:` keys of the `Hashes` JSON, which
+ *    give a name and a hash but no weight
  */
 function extractLoras(
   prompt: string,
   settings: Map<string, string>,
 ): LoraSettings[] {
   const hashes = settings.get('Lora hashes');
+  const hashesJson = parseHashesJsonLoras(settings.get('Hashes'));
 
   const tagged = parseLoraTags(prompt);
-  if (tagged.length > 0) return withLoraHashes(tagged, hashes);
+  if (tagged.length > 0) {
+    return withHashesJson(withLoraHashes(tagged, hashes), hashesJson);
+  }
 
   const weights = parseNameValueList(settings.get('Lora weights'));
   if (weights.length > 0) {
@@ -198,7 +206,57 @@ function extractLoras(
   const indexed = extractIndexedLoras(settings);
   if (indexed.length > 0) return indexed;
 
-  return extractCivitaiLoras(settings.get('Civitai resources'));
+  const civitai = extractCivitaiLoras(settings.get('Civitai resources'));
+  if (civitai.length > 0) return civitai;
+
+  return [...hashesJson].map(([name, hash]) => lora({ name, hash }));
+}
+
+/** Key prefix of a LoRA in the `Hashes` JSON, any case (`LORA:`, `lora:`) */
+const HASHES_LORA_KEY = /^lora:/i;
+
+/**
+ * LoRA hashes of a `Hashes` JSON object, by name
+ *
+ * The object maps `"model"` and one `"<type>:<name>"` key per resource to a
+ * hash: Save Image (LoraManager) writes `"LORA:<name>"`,
+ * SaveImageWithMetaData `"lora:<name>"`. Keys of other resources
+ * (`model`, `embed:`) and values that are not strings are skipped.
+ *
+ * @param json - Value of `Hashes`, if any
+ * @returns Hash by LoRA name, in the order written
+ */
+function parseHashesJsonLoras(json: string | undefined): Map<string, string> {
+  const hashes = new Map<string, string>();
+  if (!json) return hashes;
+
+  const parsed = parseJson(json);
+  if (!parsed.ok || parsed.type !== 'object') return hashes;
+
+  for (const [key, hash] of Object.entries(parsed.value)) {
+    const name = key.replace(HASHES_LORA_KEY, '');
+    if (name !== key && name !== '' && typeof hash === 'string') {
+      hashes.set(name, hash);
+    }
+  }
+  return hashes;
+}
+
+/**
+ * Attach `Hashes` JSON hashes to LoRAs that have none yet, by exact name
+ *
+ * Save Image (LoraManager) writes the same name into the tag and the key.
+ */
+function withHashesJson(
+  loras: LoraSettings[],
+  hashes: Map<string, string>,
+): LoraSettings[] {
+  if (hashes.size === 0) return loras;
+
+  return loras.map((entry) => {
+    const hash = entry.hash === undefined ? hashes.get(entry.name) : undefined;
+    return hash ? { ...entry, hash } : entry;
+  });
 }
 
 /**
