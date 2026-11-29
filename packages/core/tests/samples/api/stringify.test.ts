@@ -149,6 +149,29 @@ describe('stringify - Samples', () => {
         'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v, \nNegative prompt: bad quality, worst quality, worst detail, sketch, censor, \nSteps: 20, Sampler: euler_ancestral_karras, CFG scale: 5.0, Seed: 703968518513702, Size: 1024x1024, Model: waiIllustriousSDXL_v170.safetensors, Model hash: f116b0c78f, Lora_0 Model name: 8be1e5d2cc7cd938037337603fb51565.safetensors, Lora_0 Model hash: 59d5706a66, Lora_0 Strength model: 0.4, Lora_0 Strength clip: 0.2, Lora_1 Model name: LECO_BadHands.safetensors, Lora_1 Model hash: 4c0259af91, Lora_1 Strength model: 0.9, Lora_1 Strength clip: 0.8, Lora_2 Model name: LECO_GoodHands.safetensors, Lora_2 Model hash: 37c4455d21, Lora_2 Strength model: -0.8, Lora_2 Strength clip: -0.7, Hashes: {"model": "f116b0c78f", "lora:8be1e5d2cc7cd938037337603fb51565": "59d5706a66", "lora:LECO_BadHands": "4c0259af91", "lora:LECO_GoodHands": "37c4455d21"}',
       );
     });
+
+    // ComfyUI results without a graph, read from the node's text: the text
+    // is transcribed, not rebuilt, so the Hashes JSON and Version survive
+    it('should keep the Hashes and Version keys of comfyui-save-image-lora-manager.png', () => {
+      const result = read(
+        loadSample('png', 'comfyui-save-image-lora-manager.png'),
+      );
+
+      expect(result.status === 'success' && result.metadata.software).toBe(
+        'comfyui',
+      );
+      expect(stringify(result)).toBe(
+        'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v, \nNegative prompt: bad quality, worst quality, worst detail, sketch, censor, \nSteps: 20, Sampler: Euler a Karras, CFG scale: 5.0, Seed: 584254966786310, Size: 1024x1024, Clip skip: 1, engine: ComfyUI, Model hash: F116B0C78F, Model: waiIllustriousSDXL_v170, Hashes: {"model":"F116B0C78F","LORA:LECO_GoodHands":"BA19C53AEE","LORA:LECO_BadHands":"D63DDE547C","LORA:8be1e5d2cc7cd938037337603fb51565":"FED2FF2EF9"}, Version: ComfyUI',
+      );
+    });
+
+    it('should keep the text of comfyui-comfy-image-saver.jpeg as written', () => {
+      const result = read(loadSample('jpg', 'comfyui-comfy-image-saver.jpeg'));
+
+      expect(stringify(result)).toBe(
+        'unknown\nNegative prompt: unknown\nSteps: 20, Sampler: euler_simple, CFG Scale: 8.0, Seed: 0, Size: 512x512, Model hash: 217daae812, Model: JANKUV5NSFWTrainedNoobai_v50, Version: ComfyUI',
+      );
+    });
   });
 
   // Other sources are rebuilt from the metadata: LoRAs become tags at the
