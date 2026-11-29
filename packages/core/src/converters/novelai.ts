@@ -21,12 +21,23 @@ const NOVELAI_SOFTWARE = 'NovelAI';
  * - Description: short prompt
  * - Software: \"NovelAI\"
  * - Source: version info
- * - Generation time: time ("Generation_time" in V3)
+ * - Generation time: time ("Generation_time" in V3 WebPs and in some V3
+ *   PNGs: novelai-v3.png, a txt2img, has it, novelai-v3-i2i-empty.png, an
+ *   img2img, does not; the spelling is carried over as it is)
  * - Comment: full JSON parameters
  *
- * V4 and later prefix the ImageDescription with four NUL bytes; V3 does
- * not. The "Generation_time" spelling marks V3 output, so the prefix is
- * left out for it.
+ * The segments follow the Exif layout of NovelAI's own WebP files (see
+ * samples/webp/novelai-*.webp):
+ * - DocumentName: Title
+ * - ImageDescription: Description
+ * - Software: Source
+ * - UserComment: every chunk as JSON, UTF-8 behind the ASCII prefix
+ *
+ * V4 and later prefix a Description with four NUL bytes, both in the
+ * ImageDescription and in the JSON; V3 does not, and neither version
+ * prefixes an empty one (samples/webp/novelai-*-i2i-empty.webp). V4 and
+ * later are told apart by the `v4_prompt` of the Comment JSON: the
+ * generation time spelling cannot tell, since V3 PNGs use both.
  *
  * @param chunks - PNG text chunks
  * @returns Metadata segments for JPEG/WebP
@@ -34,33 +45,58 @@ const NOVELAI_SOFTWARE = 'NovelAI';
 export function convertNovelaiPngToSegments(
   chunks: PngTextChunk[],
 ): MetadataSegment[] {
-  // Build segments array declaratively
-  const description = chunks.find((c) => c.keyword === 'Description');
-  const isV3 = chunks.some((c) => c.keyword === 'Generation_time');
-  const descriptionSegment: MetadataSegment | undefined = description && {
-    source: { type: 'exifImageDescription' },
-    data: isV3 ? description.text : `\0\0\0\0${description.text}`,
-  };
+  const find = (keyword: string) => chunks.find((c) => c.keyword === keyword);
+  const title = find('Title');
+  const description = find('Description');
+  const source = find('Source');
+  const descriptionPrefix =
+    description?.text && isV4OrLater(find('Comment')?.text) ? '\0\0\0\0' : '';
 
-  const data = buildUserCommentJson(chunks);
-  const userCommentSegment: MetadataSegment = {
-    source: { type: 'exifUserComment' },
-    data: JSON.stringify(data),
-  };
+  const segments: Array<MetadataSegment | undefined> = [
+    title && { source: { type: 'exifDocumentName' }, data: title.text },
+    description && {
+      source: { type: 'exifImageDescription' },
+      data: `${descriptionPrefix}${description.text}`,
+    },
+    source && { source: { type: 'exifSoftware' }, data: source.text },
+    {
+      source: { type: 'exifUserComment', encoding: 'utf8' },
+      data: JSON.stringify(buildUserCommentJson(chunks, descriptionPrefix)),
+    },
+  ];
+  return segments.filter((segment) => segment !== undefined);
+}
 
-  return [descriptionSegment, userCommentSegment].filter(
-    (segment) => segment !== undefined,
-  );
+/**
+ * Whether a Comment JSON comes from V4 or later, which add `v4_prompt`
+ *
+ * @param comment - Text of the Comment chunk, if any
+ */
+function isV4OrLater(comment: string | undefined): boolean {
+  if (comment === undefined) return false;
+  const parsed = parseJson(comment);
+  return parsed.ok && parsed.type === 'object' && 'v4_prompt' in parsed.value;
 }
 
 /**
  * Build UserComment JSON from PNG chunks in NovelAI's standard key order
+ *
+ * @param chunks - PNG text chunks
+ * @param descriptionPrefix - What NovelAI puts in front of the Description
  */
-function buildUserCommentJson(chunks: PngTextChunk[]): Record<string, string> {
+function buildUserCommentJson(
+  chunks: PngTextChunk[],
+  descriptionPrefix: string,
+): Record<string, string> {
   return Object.fromEntries(
     NOVELAI_KEY_ORDER.flatMap((key) => {
       const chunk = chunks.find((c) => c.keyword === key);
-      return chunk ? [[key, chunk.text]] : [];
+      if (!chunk) return [];
+      const text =
+        key === 'Description'
+          ? `${descriptionPrefix}${chunk.text}`
+          : chunk.text;
+      return [[key, text]];
     }),
   );
 }
@@ -81,9 +117,10 @@ const NOVELAI_KEY_ORDER = [
 /**
  * Convert JPEG/WebP segments to NovelAI PNG chunks
  *
- * The UserComment JSON holds every chunk; the ImageDescription only
- * supplies a cleaner copy of the Description, so a file without it still
- * converts. Without a UserComment there is nothing to convert.
+ * The UserComment JSON holds every chunk, so a file without an
+ * ImageDescription still converts; see {@link extractDescriptionText} for
+ * when the ImageDescription supplies the Description instead. Without a
+ * UserComment there is nothing to convert.
  *
  * @param segments - Metadata segments from JPEG/WebP
  * @returns PNG text chunks
@@ -116,16 +153,16 @@ function parseSegments(
 
   const jsonData = parsed.value;
 
-  // Extract Description text (prefer exifImageDescription over corrupted JSON)
   const descriptionText = extractDescriptionText(
     descriptionSeg,
     stringify(jsonData.Description),
+    isTrustedComment(userCommentSeg),
   );
 
   return [
     // Title (required, use default if missing)
     createTextChunk('Title', stringify(jsonData.Title) ?? NOVELAI_TITLE),
-    // Description (optional, prefer exifImageDescription over JSON)
+    // Description (optional)
     createEncodedChunk('Description', descriptionText, 'dynamic'),
     // Software (required, use default if missing)
     createTextChunk(
@@ -134,7 +171,7 @@ function parseSegments(
     ),
     // Source (optional)
     createTextChunk('Source', stringify(jsonData.Source)),
-    // Generation time (optional, "Generation_time" in V3)
+    // Generation time (optional, "Generation_time" in V3 WebPs)
     createTextChunk('Generation time', stringify(jsonData['Generation time'])),
     createTextChunk('Generation_time', stringify(jsonData.Generation_time)),
     // Comment (optional)
@@ -143,29 +180,57 @@ function parseSegments(
 }
 
 /**
- * Extract Description text from exifImageDescription or UserComment JSON
+ * Whether a UserComment holds the JSON exactly as NovelAI wrote it
  *
- * NovelAI WebP has corrupted UTF-8 in UserComment JSON Description,
- * so we prefer the clean exifImageDescription segment when available.
+ * NovelAI writes the JSON as UTF-8 behind the ASCII prefix, which the reader
+ * marks `utf8` when the text goes beyond ASCII. Earlier versions of this
+ * library read those bytes as windows-1252 and, when copying a NovelAI WebP
+ * to JPEG/WebP, wrote the misread JSON back as UTF-16 behind the UNICODE
+ * prefix. Text beyond ASCII without the mark may therefore be misread; plain
+ * ASCII text cannot be.
+ */
+function isTrustedComment(segment: MetadataSegment): boolean {
+  if (segment.source.type === 'exifUserComment' && segment.source.encoding) {
+    return true;
+  }
+  for (let i = 0; i < segment.data.length; i++) {
+    if (segment.data.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
+
+/**
+ * Remove the four NUL bytes NovelAI V4 and later put before the Description
+ */
+const stripNulPrefix = (text: string): string =>
+  text.startsWith('\0\0\0\0') ? text.slice(4) : text;
+
+/**
+ * Extract Description text from the UserComment JSON or the ImageDescription
+ *
+ * The JSON is NovelAI's full record, while the ImageDescription is a copy in
+ * a general-purpose tag that other programs may rewrite (a photo manager's
+ * caption, say). The JSON is therefore used whenever it can be trusted (see
+ * {@link isTrustedComment}); otherwise the ImageDescription is preferred, as
+ * it stays intact where the JSON may be misread. An empty value counts as a
+ * value either way.
+ *
+ * @param descriptionSeg - ImageDescription segment, if any
+ * @param jsonDescription - Description from the UserComment JSON, if any
+ * @param trustJson - Whether the JSON holds the text as NovelAI wrote it
  */
 function extractDescriptionText(
   descriptionSeg: MetadataSegment | undefined,
   jsonDescription: string | undefined,
+  trustJson: boolean,
 ): string | undefined {
-  // First, try exifImageDescription segment (strip 4-byte null prefix)
-  if (descriptionSeg?.data) {
-    const data = descriptionSeg.data;
-    // NovelAI WebP format has 4-byte null prefix before ImageDescription
-    return data.startsWith('\0\0\0\0') ? data.slice(4) : data;
+  if (trustJson && jsonDescription !== undefined) {
+    return stripNulPrefix(jsonDescription);
   }
-
-  // Fallback: use JSON value (for non-NovelAI WebP sources)
-  if (jsonDescription) {
-    // Strip 4-byte null prefix if present
-    return jsonDescription.startsWith('\0\0\0\0')
-      ? jsonDescription.slice(4)
-      : jsonDescription;
+  if (descriptionSeg) {
+    return stripNulPrefix(descriptionSeg.data);
   }
-
-  return undefined;
+  return jsonDescription === undefined
+    ? undefined
+    : stripNulPrefix(jsonDescription);
 }

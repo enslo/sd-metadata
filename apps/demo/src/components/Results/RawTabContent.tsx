@@ -15,8 +15,10 @@ import { ErrorMessage } from './ErrorMessage';
 const SOURCE_LABELS: Record<MetadataSegment['source']['type'], string> = {
   exifUserComment: 'EXIF: UserComment',
   exifImageDescription: 'EXIF: ImageDescription',
+  exifDocumentName: 'EXIF: DocumentName',
   exifMake: 'EXIF: Make',
   exifModel: 'EXIF: Model',
+  exifSoftware: 'EXIF: Software',
   jpegCom: 'JPEG COM',
   xmpPacket: 'XMP Packet',
 };

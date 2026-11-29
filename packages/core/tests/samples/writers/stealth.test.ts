@@ -59,7 +59,7 @@ async function expectAlphaCleared(image: PixelData): Promise<void> {
 
 describe('clearStealth - PNG samples', () => {
   it('knows every carrier among the samples', () => {
-    expect(STEALTH_ALPHA_PNG_SAMPLES).toHaveLength(12);
+    expect(STEALTH_ALPHA_PNG_SAMPLES).toHaveLength(13);
     expect(STEALTH_RGB_PNG_SAMPLES).toHaveLength(6);
   });
 

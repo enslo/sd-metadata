@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { PngTextChunk, RawMetadata } from '../../src/types';
-import { expectJsonEqual, expectRawEqual } from './raw-equal';
+import type {
+  MetadataSegment,
+  PngTextChunk,
+  RawMetadata,
+} from '../../src/types';
+import {
+  expectJsonEqual,
+  expectNovelAIRawEqual,
+  expectRawEqual,
+} from './raw-equal';
 
 describe('expectJsonEqual', () => {
   it('should pass for identical JSON strings', () => {
@@ -193,5 +201,106 @@ describe('expectRawEqual', () => {
         expectRawEqual(png(), png(text('parameters', 'x')), dropped),
       ).toThrow();
     });
+  });
+});
+
+describe('expectRawEqual - droppedSegments', () => {
+  const dropped = { droppedSegments: ['exifSoftware'] as const };
+  const comment: MetadataSegment = {
+    source: { type: 'exifUserComment' },
+    data: '{"prompt": "1girl"}',
+  };
+  const software: MetadataSegment = {
+    source: { type: 'exifSoftware' },
+    data: 'Fooocus v2.5.5',
+  };
+  const jpeg = (...segments: MetadataSegment[]): RawMetadata => ({
+    format: 'jpeg',
+    segments,
+  });
+
+  it('should tolerate the listed segments going missing', () => {
+    expect(() =>
+      expectRawEqual(jpeg(comment), jpeg(software, comment), dropped),
+    ).not.toThrow();
+  });
+
+  it('should fail when a listed segment comes back', () => {
+    expect(() =>
+      expectRawEqual(jpeg(software, comment), jpeg(software, comment), dropped),
+    ).toThrow();
+  });
+
+  it('should fail for the missing segment without the option', () => {
+    expect(() =>
+      expectRawEqual(jpeg(comment), jpeg(software, comment)),
+    ).toThrow();
+  });
+
+  it('should still compare segments that are not listed', () => {
+    const changed = { ...comment, data: '{"prompt": "2girls"}' };
+    expect(() =>
+      expectRawEqual(jpeg(changed), jpeg(software, comment), dropped),
+    ).toThrow();
+  });
+});
+
+describe('expectNovelAIRawEqual', () => {
+  const documentName: MetadataSegment = {
+    source: { type: 'exifDocumentName' },
+    data: 'NovelAI generated image',
+  };
+  const software: MetadataSegment = {
+    source: { type: 'exifSoftware' },
+    data: 'NovelAI Diffusion V4.5 C02D4F98',
+  };
+  const comment: MetadataSegment = {
+    source: { type: 'exifUserComment', encoding: 'utf8' },
+    data: '{"Description":"#テスト"}',
+  };
+  const webp = (...segments: MetadataSegment[]): RawMetadata => ({
+    format: 'webp',
+    segments,
+  });
+
+  it('should pass for the same segments in another order', () => {
+    expect(() =>
+      expectNovelAIRawEqual(
+        webp(documentName, software, comment),
+        webp(software, documentName, comment),
+      ),
+    ).not.toThrow();
+  });
+
+  it('should fail when a segment is missing', () => {
+    expect(() =>
+      expectNovelAIRawEqual(
+        webp(documentName, comment),
+        webp(software, documentName, comment),
+      ),
+    ).toThrow();
+  });
+
+  it('should fail when the data differs', () => {
+    const changed = { ...comment, data: '{"Description":"#test"}' };
+    expect(() =>
+      expectNovelAIRawEqual(
+        webp(documentName, software, changed),
+        webp(documentName, software, comment),
+      ),
+    ).toThrow();
+  });
+
+  it('should fail when the UserComment encoding differs', () => {
+    const unmarked: MetadataSegment = {
+      source: { type: 'exifUserComment' },
+      data: comment.data,
+    };
+    expect(() =>
+      expectNovelAIRawEqual(
+        webp(documentName, software, unmarked),
+        webp(documentName, software, comment),
+      ),
+    ).toThrow();
   });
 });

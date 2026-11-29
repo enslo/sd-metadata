@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { MetadataSegmentSource } from '../../src/types';
 
 /**
  * Patterns to exclude from sample lists
@@ -153,6 +154,18 @@ const DROPPED_PNG_CHUNKS: ReadonlyMap<string, readonly string[]> = new Map([
 ]);
 
 /**
+ * JPEG/WebP segments a JPEG/WebP → PNG → JPEG/WebP round trip drops, by
+ * tool prefix
+ *
+ * Fooocus writes its version to the Exif Software tag of a JPEG/WebP, but a
+ * Fooocus PNG has no chunk for it, so the tag does not come back.
+ */
+const DROPPED_SEGMENTS: ReadonlyMap<
+  string,
+  readonly MetadataSegmentSource['type'][]
+> = new Map([['fooocus', ['exifSoftware']]]);
+
+/**
  * Files written before their tool switched from tEXt to iTXt, by exact name
  *
  * Stability Matrix before v2.16.0 stored non-Latin-1 text in tEXt chunks
@@ -211,6 +224,23 @@ export function droppedPngChunks(filename: string): readonly string[] {
   for (const [prefix, keywords] of DROPPED_PNG_CHUNKS) {
     if (baseName === prefix || baseName.startsWith(`${prefix}-`)) {
       return keywords;
+    }
+  }
+  return [];
+}
+
+/**
+ * JPEG/WebP segments a round trip through PNG drops by design
+ *
+ * See DROPPED_SEGMENTS; empty for every other file.
+ */
+export function droppedSegments(
+  filename: string,
+): readonly MetadataSegmentSource['type'][] {
+  const baseName = path.basename(filename, path.extname(filename));
+  for (const [prefix, sources] of DROPPED_SEGMENTS) {
+    if (baseName === prefix || baseName.startsWith(`${prefix}-`)) {
+      return sources;
     }
   }
   return [];

@@ -7,10 +7,12 @@
 import type { MetadataSegment, MetadataSegmentSource } from '../types';
 import { writeUint16, writeUint32 } from '../utils/binary';
 import {
+  DOCUMENT_NAME_TAG,
   EXIF_IFD_POINTER_TAG,
   IMAGE_DESCRIPTION_TAG,
   MAKE_TAG,
   MODEL_TAG,
+  SOFTWARE_TAG,
   USER_COMMENT_TAG,
 } from '../utils/exif-constants';
 
@@ -22,9 +24,11 @@ import {
 const IFD0_TAG_BY_SOURCE: Partial<
   Record<MetadataSegmentSource['type'], number>
 > = {
+  exifDocumentName: DOCUMENT_NAME_TAG,
   exifImageDescription: IMAGE_DESCRIPTION_TAG,
   exifMake: MAKE_TAG,
   exifModel: MODEL_TAG,
+  exifSoftware: SOFTWARE_TAG,
 };
 
 /**
@@ -49,7 +53,7 @@ export function buildExifTiffData(segments: MetadataSegment[]): Uint8Array {
       const data = encodeAsciiTag(seg.data, prefix);
       ifd0Tags.push({ tag: ifd0Tag, type: 2, data });
     } else if (seg.source.type === 'exifUserComment') {
-      const data = encodeUserComment(seg.data);
+      const data = encodeUserComment(seg.data, seg.source.encoding);
       exifTags.push({ tag: USER_COMMENT_TAG, type: 7, data });
     }
   }
@@ -209,12 +213,22 @@ function isAsciiOnly(text: string): boolean {
  * without a NUL terminator). Anything else uses the UNICODE prefix with
  * UTF-16BE, matching the A1111 ecosystem — piexif, which A1111's PNG Info
  * uses to read JPEG metadata back, decodes UNICODE comments as UTF-16BE
- * unconditionally.
+ * unconditionally. The `utf8` encoding keeps the ASCII prefix and writes
+ * the UTF-8 bytes behind it, as NovelAI does for text beyond ASCII.
  *
  * @param text - Text to encode
+ * @param encoding - Encoding the segment asks for, if any
  * @returns Encoded UserComment data (8-byte prefix + text)
  */
-function encodeUserComment(text: string): Uint8Array {
+function encodeUserComment(text: string, encoding?: 'utf8'): Uint8Array {
+  if (encoding === 'utf8') {
+    const textBytes = new TextEncoder().encode(text);
+    const result = new Uint8Array(8 + textBytes.length);
+    result.set(ASCII_PREFIX);
+    result.set(textBytes, 8);
+    return result;
+  }
+
   if (isAsciiOnly(text)) {
     const result = new Uint8Array(8 + text.length);
     result.set(ASCII_PREFIX);

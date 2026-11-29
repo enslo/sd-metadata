@@ -1,5 +1,9 @@
 import { expect } from 'vitest';
-import type { MetadataSegment, RawMetadata } from '../../src/types';
+import type {
+  MetadataSegment,
+  MetadataSegmentSource,
+  RawMetadata,
+} from '../../src/types';
 
 /**
  * Options for raw metadata comparison
@@ -25,6 +29,15 @@ export interface RawEqualOptions {
    * segments are still compared.
    */
   droppedChunks?: readonly string[];
+  /**
+   * Sources of JPEG/WebP segments that a cross-format round trip drops by
+   * design
+   *
+   * They are removed from the expected segments before the comparison and
+   * must be absent from the actual ones; every other segment is still
+   * compared.
+   */
+  droppedSegments?: readonly MetadataSegmentSource['type'][];
 }
 
 /**
@@ -129,7 +142,11 @@ export function expectRawEqual(
     // UserComment charset may differ between writers)
     expectSegmentsEqual(actual.exif ?? [], expected.exif ?? []);
   } else if (actual.format !== 'png' && expected.format !== 'png') {
-    expectSegmentsEqual(actual.segments, expected.segments);
+    const dropped = new Set(options.droppedSegments);
+    expectSegmentsEqual(
+      actual.segments,
+      expected.segments.filter((s) => !dropped.has(s.source.type)),
+    );
   }
 }
 
@@ -156,13 +173,14 @@ function expectSegmentsEqual(
 }
 
 /**
- * Compare raw metadata for NovelAI with special handling for corrected Description
+ * Compare raw metadata of a NovelAI WebP/JPEG, whatever order its segments
+ * come in
  *
- * NovelAI WebP files have corrupted UTF-8 in the UserComment JSON Description field.
- * This library intentionally corrects it, so we validate:
- * - All UserComment JSON fields except Description match exactly
- * - Description is corrected (no null prefix, no corruption)
- * - Other segments (e.g., exifImageDescription) match exactly
+ * NovelAI does not always list its IFD0 tags in ascending order
+ * (novelai-curated.webp puts Software first), while the writer sorts them as
+ * TIFF requires, so a written file returns its segments in tag order. Each
+ * source appears once in a NovelAI file, so the segments are matched by
+ * source; sources and data must still be identical.
  *
  * @param actual - Actual raw metadata
  * @param expected - Expected raw metadata
@@ -177,37 +195,7 @@ export function expectNovelAIRawEqual(
     throw new Error('NovelAI raw comparison is only for WebP/JPEG formats');
   }
 
-  expect(actual.segments.length).toBe(expected.segments.length);
-
-  for (let i = 0; i < actual.segments.length; i++) {
-    const actualSeg = actual.segments[i];
-    const expectedSeg = expected.segments[i];
-
-    expect(actualSeg?.source).toEqual(expectedSeg?.source);
-
-    // For exifUserComment: compare JSON fields except Description
-    if (actualSeg?.source.type === 'exifUserComment' && expectedSeg) {
-      try {
-        const actualJson = JSON.parse(actualSeg.data);
-        const expectedJson = JSON.parse(expectedSeg.data);
-
-        // Check all fields except Description
-        for (const key of Object.keys(expectedJson)) {
-          if (key !== 'Description') {
-            expect(actualJson[key]).toEqual(expectedJson[key]);
-          }
-        }
-
-        // Description should be corrected (no corruption)
-        expect(actualJson.Description).toBeTruthy();
-        expect(actualJson.Description).not.toContain('\0\0\0\0');
-      } catch {
-        // If not JSON, compare directly
-        expect(actualSeg.data).toBe(expectedSeg.data);
-      }
-    } else if (actualSeg && expectedSeg) {
-      // For other segments (e.g., exifImageDescription), compare directly
-      expect(actualSeg.data).toBe(expectedSeg.data);
-    }
-  }
+  const bySource = (segments: MetadataSegment[]) =>
+    [...segments].sort((a, b) => a.source.type.localeCompare(b.source.type));
+  expect(bySource(actual.segments)).toEqual(bySource(expected.segments));
 }

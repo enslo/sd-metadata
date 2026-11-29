@@ -51,7 +51,8 @@ const EXIF_HEADER = new Uint8Array([0x45, 0x78, 0x69, 0x66, 0x00, 0x00]);
  * Replaces existing metadata segments with the provided segments.
  * Each segment is written to its original location based on source type:
  * - jpegCom -> COM segment (before SOS)
- * - exifUserComment/exifImageDescription/exifMake/exifModel -> APP1 Exif segment (after SOI)
+ * - exifUserComment/exifImageDescription/exifDocumentName/exifMake/exifModel/
+ *   exifSoftware -> APP1 Exif segment (after SOI)
  *
  * A COM or XMP segment longer than a marker segment holds is left out and
  * listed in `dropped`; Exif data that does not fit is an error, since it
@@ -74,11 +75,7 @@ export function writeJpegMetadata(
   const comSegments = segments.filter((s) => s.source.type === 'jpegCom');
   const xmpSegments = segments.filter((s) => s.source.type === 'xmpPacket');
   const exifSegments = segments.filter(
-    (s) =>
-      s.source.type === 'exifUserComment' ||
-      s.source.type === 'exifImageDescription' ||
-      s.source.type === 'exifMake' ||
-      s.source.type === 'exifModel',
+    (s) => s.source.type !== 'jpegCom' && s.source.type !== 'xmpPacket',
   );
 
   // Collect non-metadata segments from original JPEG
