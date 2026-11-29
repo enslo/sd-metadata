@@ -35,8 +35,8 @@ describe('ComfyUI converter', () => {
       ]);
 
       expect(segments).toEqual([
-        { source: { type: 'exifMake', prefix: 'workflow' }, data: WORKFLOW },
-        { source: { type: 'exifModel', prefix: 'prompt' }, data: PROMPT },
+        { source: { type: 'exifMake', prefix: 'workflow:' }, data: WORKFLOW },
+        { source: { type: 'exifModel', prefix: 'prompt:' }, data: PROMPT },
       ]);
     });
 
@@ -54,8 +54,8 @@ describe('ComfyUI converter', () => {
       ]);
 
       expect(segments).toEqual([
-        { source: { type: 'exifMake', prefix: 'workflow' }, data: WORKFLOW },
-        { source: { type: 'exifModel', prefix: 'prompt' }, data: PROMPT },
+        { source: { type: 'exifMake', prefix: 'workflow:' }, data: WORKFLOW },
+        { source: { type: 'exifModel', prefix: 'prompt:' }, data: PROMPT },
       ]);
     });
 
@@ -63,7 +63,7 @@ describe('ComfyUI converter', () => {
       const segments = convertComfyUIPngToSegments([WORKFLOW_CHUNK]);
 
       expect(segments).toEqual([
-        { source: { type: 'exifMake', prefix: 'workflow' }, data: WORKFLOW },
+        { source: { type: 'exifMake', prefix: 'workflow:' }, data: WORKFLOW },
       ]);
     });
 
@@ -83,8 +83,8 @@ describe('ComfyUI converter', () => {
       // The built-in node puts the workflow in Make and the prompt in Model —
       // the reverse of save-image-extended, so routing by tag would swap them.
       const segments: MetadataSegment[] = [
-        { source: { type: 'exifMake', prefix: 'workflow' }, data: WORKFLOW },
-        { source: { type: 'exifModel', prefix: 'prompt' }, data: PROMPT },
+        { source: { type: 'exifMake', prefix: 'workflow:' }, data: WORKFLOW },
+        { source: { type: 'exifModel', prefix: 'prompt:' }, data: PROMPT },
       ];
 
       const chunks = convertComfyUISegmentsToPng(segments);
@@ -95,10 +95,21 @@ describe('ComfyUI converter', () => {
     it('should route save-image-extended tags by their label', () => {
       const segments: MetadataSegment[] = [
         {
-          source: { type: 'exifImageDescription', prefix: 'Workflow' },
+          source: { type: 'exifImageDescription', prefix: 'Workflow: ' },
           data: WORKFLOW,
         },
-        { source: { type: 'exifMake', prefix: 'Prompt' }, data: PROMPT },
+        { source: { type: 'exifMake', prefix: 'Prompt: ' }, data: PROMPT },
+      ];
+
+      const chunks = convertComfyUISegmentsToPng(segments);
+
+      expect(chunks).toEqual(EXPECTED_CHUNKS);
+    });
+
+    it('should accept bare labels, as a segment built by hand may carry', () => {
+      const segments: MetadataSegment[] = [
+        { source: { type: 'exifMake', prefix: 'workflow' }, data: WORKFLOW },
+        { source: { type: 'exifModel', prefix: 'prompt' }, data: PROMPT },
       ];
 
       const chunks = convertComfyUISegmentsToPng(segments);
@@ -119,7 +130,7 @@ describe('ComfyUI converter', () => {
 
     it('should convert a Model tag on its own', () => {
       const segments: MetadataSegment[] = [
-        { source: { type: 'exifModel', prefix: 'prompt' }, data: PROMPT },
+        { source: { type: 'exifModel', prefix: 'prompt:' }, data: PROMPT },
       ];
 
       const chunks = convertComfyUISegmentsToPng(segments);
@@ -159,7 +170,10 @@ describe('ComfyUI converter - unlabelled tags next to a UserComment', () => {
   it('should still let a labelled tag win over the UserComment JSON', () => {
     const labelledPrompt = '{"2": {"class_type": "KSampler", "inputs": {}}}';
     const segments: MetadataSegment[] = [
-      { source: { type: 'exifModel', prefix: 'prompt' }, data: labelledPrompt },
+      {
+        source: { type: 'exifModel', prefix: 'prompt:' },
+        data: labelledPrompt,
+      },
       SAVEIMAGE_PLUS,
     ];
 

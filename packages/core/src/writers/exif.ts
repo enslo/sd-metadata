@@ -15,6 +15,7 @@ import {
   SOFTWARE_TAG,
   USER_COMMENT_TAG,
 } from '../utils/exif-constants';
+import { hasLabelSeparator } from '../utils/label';
 
 /**
  * IFD0 ASCII tag each segment source is written back to
@@ -250,11 +251,11 @@ function encodeUserComment(text: string, encoding?: 'utf8'): Uint8Array {
 }
 
 /**
- * Prefixes written with a space after the colon: save-image-extended's
+ * Bare labels written with a space after the colon: save-image-extended's
  * Title Case "Workflow" and "Prompt", the only labels it writes, as in its
  * own output (see comfyui-save-image-extended.webp in samples/).
  *
- * Every other prefix is written without one, the way ComfyUI's own Save
+ * Every other bare label is written without one, the way ComfyUI's own Save
  * Animated WEBP node writes prompt and every extra_pnginfo key byte for
  * byte (Python: "{}:{}".format(key, json.dumps(value))), as does
  * comfy-image-saver.
@@ -264,13 +265,23 @@ const SPACED_PREFIXES: ReadonlySet<string> = new Set(['Workflow', 'Prompt']);
 /**
  * Encode ASCII tag data with optional prefix
  *
+ * A prefix that ends with its separator, as the reader keeps it
+ * ("Workflow: ", "Workflow:"), is written as it is, so a tool's own
+ * spelling comes back: save-image-extended puts a space after "Workflow",
+ * Save Image (LoraManager) does not. A bare label, as a segment built by
+ * hand may carry, gets the separator of {@link SPACED_PREFIXES}.
+ *
  * @param text - Text content
- * @param prefix - Optional prefix (e.g., "Workflow")
+ * @param prefix - Optional prefix (e.g., "Workflow: " or "Workflow")
  * @returns Null-terminated ASCII bytes
  */
 function encodeAsciiTag(text: string, prefix?: string): Uint8Array {
-  const separator = prefix && SPACED_PREFIXES.has(prefix) ? ': ' : ':';
-  const fullText = prefix ? `${prefix}${separator}${text}` : text;
+  const label = !prefix
+    ? ''
+    : hasLabelSeparator(prefix)
+      ? prefix
+      : `${prefix}${SPACED_PREFIXES.has(prefix) ? ': ' : ':'}`;
+  const fullText = `${label}${text}`;
   const textBytes = new TextEncoder().encode(fullText);
   const result = new Uint8Array(textBytes.length + 1);
   result.set(textBytes, 0);

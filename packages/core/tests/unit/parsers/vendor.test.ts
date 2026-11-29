@@ -35,7 +35,7 @@ const xmpSegment = (data: string): MetadataSegment => ({
 /** An EXIF ImageDescription as the reader splits "Signature: <base64>". */
 const signatureSegment = (
   body: string,
-  prefix = 'Signature',
+  prefix = 'Signature: ',
 ): MetadataSegment => ({
   source: { type: 'exifImageDescription', prefix },
   data: body,
@@ -122,7 +122,7 @@ describe('detectVendor - xAI signature', () => {
 
   it('rejects a base64 value under another label', () => {
     expect(
-      detect(jpegRaw(signatureSegment(base64Of(192), 'Workflow'))),
+      detect(jpegRaw(signatureSegment(base64Of(192), 'Workflow: '))),
     ).toBeNull();
   });
 

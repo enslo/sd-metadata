@@ -13,12 +13,16 @@
  */
 
 import type { MetadataSegment, PngTextChunk } from '../types';
+import { segmentLabel } from '../utils/label';
 import { createEncodedChunk } from './chunk-encoding';
 
-/** IFD0 tag Save Image (LoraManager) writes the workflow to, and its label */
+/**
+ * IFD0 tag Save Image (LoraManager) writes the workflow to, and its label,
+ * written without a space after the colon
+ */
 const WORKFLOW_SOURCE = {
   type: 'exifImageDescription',
-  prefix: 'Workflow',
+  prefix: 'Workflow:',
 } as const;
 
 /**
@@ -51,7 +55,7 @@ export function convertA1111PngToSegments(
  * Convert JPEG/WebP segments to A1111-format PNG chunks
  *
  * The workflow is found by its label, not by the tag holding it, as the
- * reader keeps the label of every IFD0 ASCII tag as `prefix`.
+ * reader keeps the label of every IFD0 ASCII tag in `prefix`.
  *
  * @param segments - Metadata segments from JPEG/WebP
  * @returns PNG text chunks
@@ -65,8 +69,7 @@ export function convertA1111SegmentsToPng(
   }
 
   const workflow = segments.find(
-    (s) =>
-      'prefix' in s.source && s.source.prefix?.toLowerCase() === 'workflow',
+    (s) => segmentLabel(s.source)?.toLowerCase() === 'workflow',
   );
 
   // Use dynamic selection (tEXt for Latin-1, iTXt beyond), as PIL's
