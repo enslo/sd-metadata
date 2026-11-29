@@ -392,11 +392,13 @@ describe('Exif Utils - Decoding', () => {
       ]);
     });
 
-    it('should drop an empty tag', () => {
+    it('should keep an empty tag', () => {
       // NovelAI writes an empty Description as a bare NUL
       const tiffData = buildAsciiTagTiff(IMAGE_DESCRIPTION_TAG, '');
 
-      expect(parseExifMetadataSegments(tiffData)).toEqual([]);
+      expect(parseExifMetadataSegments(tiffData)).toEqual([
+        { source: { type: 'exifImageDescription' }, data: '' },
+      ]);
     });
 
     it('should not take "word: " in front of plain text for a label', () => {
@@ -727,6 +729,7 @@ describe('Exif Utils - Round-trip', () => {
     const segments: MetadataSegment[] = [
       { source: { type: 'exifImageDescription' }, data: 'artist: wlop\n' },
       { source: { type: 'exifMake' }, data: '  ' },
+      { source: { type: 'exifModel' }, data: '' },
     ];
 
     const encoded = buildExifTiffData(segments);

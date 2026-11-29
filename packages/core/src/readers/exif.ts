@@ -125,14 +125,11 @@ function extractTagsFromIfd(
     // Process known tags
     const prefixedSource = PREFIXED_TAG_SOURCES[tag];
     if (prefixedSource) {
-      const text = decodeAsciiString(tagData);
-      if (text) {
-        const { prefix, body } = splitPrefixedText(text);
-        segments.push({
-          source: { type: prefixedSource, prefix },
-          data: body,
-        });
-      }
+      const { prefix, body } = splitPrefixedText(decodeAsciiString(tagData));
+      segments.push({
+        source: { type: prefixedSource, prefix },
+        data: body,
+      });
     } else if (tag === USER_COMMENT_TAG) {
       const text = decodeUserComment(tagData, isLittleEndian);
       if (text) {
@@ -195,12 +192,14 @@ function getTypeSize(type: number): number {
  *
  * The text is kept as written, whitespace included, so that writing it back
  * gives the same value: NovelAI's ImageDescription is the prompt, which may
- * end with a line break. Only an empty value (a bare NUL) counts as absent.
+ * end with a line break. An empty value (a bare NUL) is kept as well: a tag
+ * written empty is not the same as no tag, and NovelAI writes an empty
+ * Description that way. A PNG text chunk is likewise kept when empty.
  */
-function decodeAsciiString(data: Uint8Array): string | null {
+function decodeAsciiString(data: Uint8Array): string {
   const text = new TextDecoder('utf-8').decode(data);
   // Remove null terminator if present
-  return (text.endsWith('\0') ? text.slice(0, -1) : text) || null;
+  return text.endsWith('\0') ? text.slice(0, -1) : text;
 }
 
 /**

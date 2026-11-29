@@ -592,21 +592,27 @@ describe('IFD0 ASCII tag text', () => {
     });
   }
 
-  it('should keep a tag that holds whitespace only', () => {
-    // Cameras may pad ImageDescription with spaces; the value is kept
-    const raw = {
-      format: 'jpeg' as const,
-      segments: [
-        { source: { type: 'exifImageDescription' as const }, data: '     ' },
-      ],
-    };
-    const written = write(createMinimalJpeg(), { status: 'unrecognized', raw });
-    expect(written.ok).toBe(true);
-    if (!written.ok) return;
+  // Cameras may pad ImageDescription with spaces, and NovelAI writes an
+  // empty Description as a bare NUL: both values are kept
+  for (const text of ['     ', '']) {
+    it(`should keep a tag that holds ${text ? 'whitespace only' : 'nothing'}`, () => {
+      const raw = {
+        format: 'jpeg' as const,
+        segments: [
+          { source: { type: 'exifImageDescription' as const }, data: text },
+        ],
+      };
+      const written = write(createMinimalJpeg(), {
+        status: 'unrecognized',
+        raw,
+      });
+      expect(written.ok).toBe(true);
+      if (!written.ok) return;
 
-    const reread = read(written.value, { strict: true });
-    expect(reread.status).toBe('unrecognized');
-    if (reread.status !== 'unrecognized') return;
-    expectRawEqual(reread.raw, raw);
-  });
+      const reread = read(written.value, { strict: true });
+      expect(reread.status).toBe('unrecognized');
+      if (reread.status !== 'unrecognized') return;
+      expectRawEqual(reread.raw, raw);
+    });
+  }
 });
