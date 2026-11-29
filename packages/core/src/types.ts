@@ -79,10 +79,10 @@ export type MetadataSegmentSource =
       encoding?: 'utf8';
     }
   | { type: 'exifImageDescription'; prefix?: string }
-  | { type: 'exifDocumentName' }
+  | { type: 'exifDocumentName'; prefix?: string }
   | { type: 'exifMake'; prefix?: string }
   | { type: 'exifModel'; prefix?: string }
-  | { type: 'exifSoftware' }
+  | { type: 'exifSoftware'; prefix?: string }
   | { type: 'jpegCom' }
   | { type: 'xmpPacket' };
 

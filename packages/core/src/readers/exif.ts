@@ -17,7 +17,7 @@ import {
 } from '../utils/exif-constants';
 
 /**
- * IFD0 ASCII tags that carry generation metadata, mapped to their segment source
+ * IFD0 ASCII tags read as metadata segments, mapped to their segment source
  *
  * Tools label the value with the PNG chunk keyword it stands in for, so the
  * prefix identifies the payload while the tag is merely where it landed:
@@ -25,26 +25,25 @@ import {
  * - Save Animated WEBP (built-in): Model "prompt:...", Make "workflow:..."
  *
  * Save Animated WEBP assigns tags counting down from Make for every
- * extra_pnginfo key, so a second key would land on ImageDescription.
+ * extra_pnginfo key, so a second key lands on ImageDescription and a third
+ * on DocumentName.
+ *
+ * NovelAI writes its Title chunk to DocumentName and its Source chunk to
+ * Software, without a label (see samples/webp/novelai-*.webp). Every tag is
+ * read the same way: a label is split off when one is there.
  */
-const PREFIXED_TAG_SOURCES: Record<
+const IFD0_TAG_SOURCES: Record<
   number,
-  'exifImageDescription' | 'exifMake' | 'exifModel'
+  | 'exifDocumentName'
+  | 'exifImageDescription'
+  | 'exifMake'
+  | 'exifModel'
+  | 'exifSoftware'
 > = {
+  [DOCUMENT_NAME_TAG]: 'exifDocumentName',
   [IMAGE_DESCRIPTION_TAG]: 'exifImageDescription',
   [MAKE_TAG]: 'exifMake',
   [MODEL_TAG]: 'exifModel',
-};
-
-/**
- * IFD0 ASCII tags kept as they are, without looking for a label
- *
- * NovelAI writes its Title chunk to DocumentName and its Source chunk to
- * Software; reading them lets a NovelAI file keep its layout when it is
- * written again (see samples/webp/novelai-*.webp).
- */
-const PLAIN_TAG_SOURCES: Record<number, 'exifDocumentName' | 'exifSoftware'> = {
-  [DOCUMENT_NAME_TAG]: 'exifDocumentName',
   [SOFTWARE_TAG]: 'exifSoftware',
 };
 
@@ -52,9 +51,8 @@ const PLAIN_TAG_SOURCES: Record<number, 'exifDocumentName' | 'exifSoftware'> = {
  * Parse Exif TIFF structure and extract all metadata segments
  *
  * Extracts metadata from:
- * - ImageDescription (0x010E), Make (0x010F), Model (0x0110) - see
- *   {@link PREFIXED_TAG_SOURCES}
- * - DocumentName (0x010D), Software (0x0131) - see {@link PLAIN_TAG_SOURCES}
+ * - DocumentName (0x010D), ImageDescription (0x010E), Make (0x010F),
+ *   Model (0x0110), Software (0x0131) - see {@link IFD0_TAG_SOURCES}
  * - UserComment (0x9286) - Used by most tools
  *
  * @param exifData - TIFF data (starting with II/MM byte order marker)
@@ -138,17 +136,11 @@ function extractTagsFromIfd(
     const tagData = data.slice(valueOffset, valueOffset + dataSize);
 
     // Process known tags
-    const prefixedSource = PREFIXED_TAG_SOURCES[tag];
-    const plainSource = PLAIN_TAG_SOURCES[tag];
-    if (plainSource) {
-      segments.push({
-        source: { type: plainSource },
-        data: decodeAsciiString(tagData),
-      });
-    } else if (prefixedSource) {
+    const ifd0Source = IFD0_TAG_SOURCES[tag];
+    if (ifd0Source) {
       const { prefix, body } = splitPrefixedText(decodeAsciiString(tagData));
       segments.push({
-        source: { type: prefixedSource, prefix },
+        source: { type: ifd0Source, prefix },
         data: body,
       });
     } else if (tag === USER_COMMENT_TAG) {

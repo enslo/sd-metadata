@@ -13,7 +13,7 @@ import type {
   GenerationMetadata,
   GenerationSoftware,
   HiresSettings,
-  MetadataSegmentSource,
+  MetadataSegment,
   ParseResult,
   RawMetadata,
   VideoParseResult,
@@ -218,11 +218,13 @@ export function buildEmbedText(metadata: TextMetadata): string {
     .join('\n');
 }
 
-/** Segment sources that label the file rather than hold its metadata */
-const LABEL_ONLY_SOURCES: ReadonlySet<MetadataSegmentSource['type']> = new Set([
-  'exifDocumentName',
-  'exifSoftware',
-]);
+/**
+ * Whether a segment names the file or the program that saved it rather
+ * than holding metadata: an unlabelled DocumentName or Software tag
+ */
+const namesTheFile = ({ source }: MetadataSegment): boolean =>
+  (source.type === 'exifDocumentName' || source.type === 'exifSoftware') &&
+  source.prefix === undefined;
 
 /**
  * Format raw metadata as plain text
@@ -230,9 +232,9 @@ const LABEL_ONLY_SOURCES: ReadonlySet<MetadataSegmentSource['type']> = new Set([
  * Extracts text content from RawMetadata and returns it as a simple string.
  * Multiple entries are separated by double newlines. Video tags are written
  * as `key: value`, one per entry, since their keys are the only hint of
- * what each value is. The Exif DocumentName and Software tags are left out:
- * they name the file or the program that saved it (a photo editor, say)
- * and are kept only so that `write()` can restore them.
+ * what each value is. Unlabelled Exif DocumentName and Software tags are
+ * left out: they name the file or the program that saved it (a photo
+ * editor, say) and are kept only so that `write()` can restore them.
  *
  * @param raw - Raw metadata from ParseResult or VideoParseResult
  * @returns Plain text content from the metadata
@@ -245,7 +247,7 @@ export function formatRaw(raw: RawMetadata | VideoRawMetadata): string {
     case 'jpeg':
     case 'webp':
       return raw.segments
-        .filter((segment) => !LABEL_ONLY_SOURCES.has(segment.source.type))
+        .filter((segment) => !namesTheFile(segment))
         .map((segment) => segment.data)
         .join('\n\n');
 

@@ -56,9 +56,10 @@ export function pngRawToRecord(raw: {
  * - exifImageDescription → prefix or 'ImageDescription'
  * - exifMake → prefix or 'Make'
  * - exifModel → prefix or 'Model'
- * - exifDocumentName, exifSoftware → left out: they are kept only so a file
- *   is written back in its own layout, and a photo editor's Software tag
- *   must not take part in detection
+ * - exifDocumentName, exifSoftware → prefix, or left out without one:
+ *   unlabelled, they name the file or the program that saved it, kept only
+ *   so a file is written back in its own layout, and a photo editor's
+ *   Software tag must not take part in detection
  *
  * Special handling for NovelAI WebP format where metadata is stored as:
  * {"Comment": "{...inner JSON...}", "Software": "NovelAI", ...}
@@ -156,7 +157,7 @@ function sourceToKeyword(source: MetadataSegmentSource): string | undefined {
       return source.prefix ?? 'Model';
     case 'exifDocumentName':
     case 'exifSoftware':
-      return undefined;
+      return source.prefix;
     case 'xmpPacket':
       return 'XML:com.adobe.xmp';
   }

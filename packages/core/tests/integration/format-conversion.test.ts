@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type ParseResult, read, write } from '../../src/index';
+import type { MetadataSegment } from '../../src/types';
 import {
   createMinimalJpeg,
   createMinimalPng,
@@ -790,3 +791,100 @@ describe('IFD0 ASCII tag text', () => {
     });
   }
 });
+
+describe('Save Animated WEBP with more extra_pnginfo keys', () => {
+  // The node writes "prompt" to Model and every extra_pnginfo key counting
+  // down from Make: the second key lands on ImageDescription, the third on
+  // DocumentName. The sample has one key, "workflow"; these add others.
+  const sample = () => {
+    const parsed = read(loadSample('webp', 'comfyui-animated-webp.webp'), {
+      strict: true,
+    });
+    if (parsed.status !== 'success' || parsed.raw.format !== 'webp') {
+      throw new Error('sample did not parse');
+    }
+    const { segments } = parsed.raw;
+    const label = (type: 'exifMake' | 'exifModel') =>
+      segments.find((s) => s.source.type === type)?.data ?? '';
+    return { parsed, workflow: label('exifMake'), prompt: label('exifModel') };
+  };
+
+  /** A WebP holding the given IFD0 segments */
+  const webpWith = (segments: MetadataSegment[]) => {
+    const { parsed } = sample();
+    const written = write(createMinimalWebp(), {
+      ...parsed,
+      raw: { format: 'webp', segments },
+    });
+    if (!written.ok) throw new Error('write failed');
+    return read(written.value, { strict: true });
+  };
+
+  it('should read a third key from DocumentName under its label', () => {
+    const { parsed, workflow, prompt } = sample();
+    const segments: MetadataSegment[] = [
+      { source: { type: 'exifMake', prefix: 'workflow' }, data: workflow },
+      { source: { type: 'exifModel', prefix: 'prompt' }, data: prompt },
+      {
+        source: { type: 'exifImageDescription', prefix: 'notes' },
+        data: '{"a": 1}',
+      },
+      {
+        source: { type: 'exifDocumentName', prefix: 'extra' },
+        data: '{"b": 2}',
+      },
+    ];
+
+    const result = webpWith(segments);
+
+    expect(result.status).toBe('success');
+    if (result.status !== 'success') return;
+    expect(result.metadata).toEqual(parsed.metadata);
+    expectRawEqual(result.raw, {
+      format: 'webp',
+      segments: [...segments].sort(byTag),
+    });
+  });
+
+  it('should find the workflow when DocumentName holds it', () => {
+    const { workflow, prompt } = sample();
+    const result = webpWith([
+      { source: { type: 'exifMake', prefix: 'first' }, data: '{"a": 1}' },
+      {
+        source: { type: 'exifImageDescription', prefix: 'second' },
+        data: '{"b": 2}',
+      },
+      {
+        source: { type: 'exifDocumentName', prefix: 'workflow' },
+        data: workflow,
+      },
+      { source: { type: 'exifModel', prefix: 'prompt' }, data: prompt },
+    ]);
+    expect(result.status).toBe('success');
+    if (result.status !== 'success') return;
+
+    const png = write(createMinimalPng(), result);
+    expect(png.ok).toBe(true);
+    if (!png.ok) return;
+    const pngRead = read(png.value, { strict: true });
+    if (pngRead.status !== 'success' || pngRead.raw.format !== 'png') {
+      throw new Error('PNG did not parse');
+    }
+    const { chunks } = pngRead.raw;
+    const chunk = (keyword: string) =>
+      chunks.find((c) => c.keyword === keyword)?.text;
+    expect(JSON.parse(chunk('workflow') ?? '')).toEqual(JSON.parse(workflow));
+    expect(JSON.parse(chunk('prompt') ?? '')).toEqual(JSON.parse(prompt));
+  });
+});
+
+/** Order of IFD0 tags, in which the reader returns their segments */
+const IFD0_TAG_ORDER = [
+  'exifDocumentName',
+  'exifImageDescription',
+  'exifMake',
+  'exifModel',
+  'exifSoftware',
+];
+const byTag = (a: MetadataSegment, b: MetadataSegment) =>
+  IFD0_TAG_ORDER.indexOf(a.source.type) - IFD0_TAG_ORDER.indexOf(b.source.type);
