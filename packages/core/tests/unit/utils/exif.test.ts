@@ -757,7 +757,7 @@ describe('Exif Utils - Encoding', () => {
       expect(readAsciiTagRaw(result, MODEL_TAG)).toBe('prompt:{"1": {}}');
     });
 
-    it('should keep a space after every other prefix (e.g. save-image-extended)', () => {
+    it("should keep a space after save-image-extended's Workflow and Prompt", () => {
       const segments: MetadataSegment[] = [
         {
           source: { type: 'exifImageDescription', prefix: 'Workflow' },
@@ -772,6 +772,32 @@ describe('Exif Utils - Encoding', () => {
         'Workflow: {"nodes": []}',
       );
       expect(readAsciiTagRaw(result, MAKE_TAG)).toBe('Prompt: {"1": {}}');
+    });
+
+    it('should write every other prefix without a space, as Save Animated WEBP does', () => {
+      // Its extra_pnginfo keys count down from Make: "key:{...}" for each
+      const segments: MetadataSegment[] = [
+        {
+          source: { type: 'exifImageDescription', prefix: 'notes' },
+          data: '{"a": 1}',
+        },
+        {
+          source: { type: 'exifDocumentName', prefix: 'Extra' },
+          data: '{"b": 2}',
+        },
+        {
+          source: { type: 'exifSoftware', prefix: 'WORKFLOW' },
+          data: '{"c": 3}',
+        },
+      ];
+
+      const result = buildExifTiffData(segments);
+
+      expect(readAsciiTagRaw(result, IMAGE_DESCRIPTION_TAG)).toBe(
+        'notes:{"a": 1}',
+      );
+      expect(readAsciiTagRaw(result, DOCUMENT_NAME_TAG)).toBe('Extra:{"b": 2}');
+      expect(readAsciiTagRaw(result, SOFTWARE_TAG)).toBe('WORKFLOW:{"c": 3}');
     });
 
     it('should build TIFF with multiple segments', () => {
