@@ -52,6 +52,30 @@ function withoutChunks(png: Uint8Array, type: string): Uint8Array {
   return result;
 }
 
+/** A JPEG without its marker segments of one type, e.g. APP11 (C2PA) */
+function withoutMarkerSegments(jpeg: Uint8Array, marker: number): Uint8Array {
+  const kept = [jpeg.subarray(0, 2)];
+  let pos = 2;
+  // Marker segments up to the start of scan; the rest is kept as it is
+  while (
+    pos + 4 <= jpeg.length &&
+    jpeg[pos] === 0xff &&
+    jpeg[pos + 1] !== 0xda
+  ) {
+    const end = pos + 2 + (((jpeg[pos + 2] ?? 0) << 8) | (jpeg[pos + 3] ?? 0));
+    if (jpeg[pos + 1] !== marker) kept.push(jpeg.subarray(pos, end));
+    pos = end;
+  }
+  kept.push(jpeg.subarray(pos));
+  const result = new Uint8Array(kept.reduce((n, part) => n + part.length, 0));
+  let offset = 0;
+  for (const part of kept) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
+}
+
 describe('Vendor detection - real samples', () => {
   for (const { format, filename, info } of VENDOR_SAMPLES) {
     it(`${filename} -> vendor ${JSON.stringify(info)}`, async () => {
@@ -148,6 +172,32 @@ describe('Vendor detection - real samples', () => {
       info: { vendor: 'kuaishou', source: 'aigc', media: 'image' },
     });
     expect(stringify(result)).toBe('Kuaishou Kling AI');
+  });
+
+  // grok-imagine2.jpg carries both a C2PA manifest and xAI's signature as
+  // its EXIF ImageDescription; C2PA wins because only it names the service.
+  it('grok-imagine2.jpg is read from C2PA, not from its signature', async () => {
+    const data = loadVendorSample('jpg', 'grok-imagine2.jpg');
+    expect(new TextDecoder('latin1').decode(data)).toContain('Signature: ');
+
+    const result = await parse(data);
+    expect(result.status === 'vendor' && result.info.source).toBe('c2pa');
+  });
+
+  // Without the C2PA segments (APP11) the signature alone names xAI, and
+  // the service shown is the one assumed for xAI.
+  it('grok-imagine2.jpg without its C2PA segments is read from the signature', async () => {
+    const data = withoutMarkerSegments(
+      loadVendorSample('jpg', 'grok-imagine2.jpg'),
+      0xeb,
+    );
+
+    const result = await parse(data);
+    expect(result).toEqual({
+      status: 'vendor',
+      info: { vendor: 'xai', source: 'signature', media: 'image' },
+    });
+    expect(stringify(result)).toBe('xAI Grok Imagine');
   });
 
   it('write() refuses to copy a vendor declaration', async () => {

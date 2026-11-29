@@ -570,6 +570,35 @@ describe('Exif Utils - Decoding', () => {
       expect(result.at(0)?.data).toBe('{"nodes": []}');
     });
 
+    it('should take "Signature: " in front of base64 for a label', () => {
+      // xAI: ImageDescription "Signature: <base64>" in a Grok image
+      const signature = 'q83vEjRWeJq8XmAyNFVniZq7zN3u/w+ABC9kZXZ+=';
+      const tiffData = buildAsciiTagTiff(
+        IMAGE_DESCRIPTION_TAG,
+        `Signature: ${signature}`,
+      );
+
+      const result = parseExifMetadataSegments(tiffData);
+
+      expect(result.at(0)?.source).toEqual({
+        type: 'exifImageDescription',
+        prefix: 'Signature',
+      });
+      expect(result.at(0)?.data).toBe(signature);
+    });
+
+    it('should not take "Signature: " in front of other text for a label', () => {
+      const tiffData = buildAsciiTagTiff(
+        IMAGE_DESCRIPTION_TAG,
+        'Signature: drawn by hand, 2026',
+      );
+
+      const result = parseExifMetadataSegments(tiffData);
+
+      expect(result.at(0)?.source).toEqual({ type: 'exifImageDescription' });
+      expect(result.at(0)?.data).toBe('Signature: drawn by hand, 2026');
+    });
+
     it('should return empty array for invalid TIFF (bad byte order)', () => {
       const data = new Uint8Array([0x00, 0x00, 0x00, 0x2a]);
 

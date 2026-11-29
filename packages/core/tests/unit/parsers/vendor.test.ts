@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { read } from '../../../src/api/read';
 import { detectVendor } from '../../../src/parsers/vendor';
 import type {
   MetadataSegment,
   PngTextChunk,
   RawMetadata,
 } from '../../../src/types';
+import { writeJpegMetadata } from '../../../src/writers/jpeg';
 import {
   createMinimalJpeg,
   createMinimalPng,
@@ -122,6 +124,23 @@ describe('detectVendor - xAI signature', () => {
     expect(
       detect(jpegRaw(signatureSegment(base64Of(192), 'Workflow'))),
     ).toBeNull();
+  });
+
+  it('is read from the ImageDescription of a JPEG', () => {
+    // The tests above start from the segment the reader makes of
+    // "Signature: <base64>"; this one starts from the bytes
+    const written = writeJpegMetadata(createMinimalJpeg(), [
+      {
+        source: { type: 'exifImageDescription' },
+        data: `Signature: ${base64Of(192)}`,
+      },
+    ]);
+    if (!written.ok) throw new Error(written.error.type);
+
+    expect(read(written.value.data)).toEqual({
+      status: 'vendor',
+      info: { vendor: 'xai', source: 'signature', media: 'image' },
+    });
   });
 });
 

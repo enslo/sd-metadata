@@ -266,6 +266,50 @@ describe('parseVideo - vendor videos', () => {
   }
 });
 
+/** `uuid` box user type of a C2PA manifest store in ISO BMFF */
+const C2PA_UUID = 'd8fec3d61b0e483c92975828877ec481';
+
+/**
+ * An MP4 whose top-level C2PA `uuid` box is turned into a `free` box of the
+ * same size, so every offset in the file stays valid
+ */
+function withC2paBoxFreed(mp4: Uint8Array): Uint8Array {
+  const result = mp4.slice();
+  const view = new DataView(result.buffer);
+  for (let pos = 0; pos + 24 <= result.length; ) {
+    const size = view.getUint32(pos);
+    const type = String.fromCharCode(...result.subarray(pos + 4, pos + 8));
+    const userType = Buffer.from(result.subarray(pos + 8, pos + 24)).toString(
+      'hex',
+    );
+    if (type === 'uuid' && userType === C2PA_UUID) {
+      result.set(new TextEncoder().encode('free'), pos + 4);
+    }
+    // The boxes of the sample all use 32-bit sizes
+    if (size < 8) break;
+    pos += size;
+  }
+  return result;
+}
+
+describe('parseVideo - vendor videos without C2PA', () => {
+  // grok-imagine2.mp4 also carries xAI's signature as its ©cmt item; without
+  // the C2PA box the signature alone names xAI, and the service shown is the
+  // one assumed for xAI.
+  it('grok-imagine2.mp4 without its C2PA box is read from the signature', async () => {
+    const data = withC2paBoxFreed(
+      loadVideoSample('vendor/mp4', 'grok-imagine2.mp4'),
+    );
+
+    const result = await parseVideo(data);
+    expect(result).toEqual({
+      status: 'vendor',
+      info: { vendor: 'xai', source: 'signature', media: 'video' },
+    });
+    expect(stringify(result)).toBe('xAI Grok Imagine');
+  });
+});
+
 describe('parseVideo - files without metadata', () => {
   it('comfyui-mmh3-no-metadata.mp4 (ffmpeg tags only) is empty', async () => {
     const result = await parseVideo(

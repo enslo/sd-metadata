@@ -165,6 +165,15 @@ function extractTagsFromIfd(
   return segments;
 }
 
+/** A label in front of a JSON object, the space after the colon optional */
+const JSON_LABEL = /^([A-Za-z]+): ?(?=\{)/;
+
+/**
+ * xAI's label in front of the base64 signature of a Grok image, the one
+ * label in front of something other than JSON
+ */
+const SIGNATURE_LABEL = /^(Signature): ?(?=[A-Za-z0-9+/]+={0,2}$)/;
+
 /**
  * Split a labelled tag value like "Workflow: {...}" into prefix and payload
  *
@@ -174,12 +183,14 @@ function extractTagsFromIfd(
  * in front of one counts: ordinary text that opens with "word: " (a NovelAI
  * V3 prompt such as "artist: wlop, 1girl", stored without the NUL bytes
  * later versions put first) or "http://example.com" keeps its text intact.
+ * The exception is xAI's "Signature: <base64>", whose payload is base64
+ * only.
  *
  * @param text - Decoded tag value
  * @returns Prefix (absent when the value carries no label) and the payload
  */
 function splitPrefixedText(text: string): { prefix?: string; body: string } {
-  const match = text.match(/^([A-Za-z]+): ?(?=\{)/);
+  const match = text.match(JSON_LABEL) ?? text.match(SIGNATURE_LABEL);
   if (!match) return { body: text };
   return { prefix: match[1], body: text.slice(match[0].length) };
 }
