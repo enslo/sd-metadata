@@ -8,8 +8,10 @@ import type { MetadataSegment, PngTextChunk, TExtChunk } from '../types';
 const EXIF_SOURCES = new Set<MetadataSegment['source']['type']>([
   'exifUserComment',
   'exifImageDescription',
+  'exifDocumentName',
   'exifMake',
   'exifModel',
+  'exifSoftware',
 ]);
 
 /**

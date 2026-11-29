@@ -56,6 +56,9 @@ export function pngRawToRecord(raw: {
  * - exifImageDescription → prefix or 'ImageDescription'
  * - exifMake → prefix or 'Make'
  * - exifModel → prefix or 'Model'
+ * - exifDocumentName, exifSoftware → left out: they are kept only so a file
+ *   is written back in its own layout, and a photo editor's Software tag
+ *   must not take part in detection
  *
  * Special handling for NovelAI WebP format where metadata is stored as:
  * {"Comment": "{...inner JSON...}", "Software": "NovelAI", ...}
@@ -68,6 +71,7 @@ export function segmentsToRecord(segments: MetadataSegment[]): EntryRecord {
 
   for (const segment of segments) {
     const keyword = sourceToKeyword(segment.source);
+    if (keyword === undefined) continue;
     const text = segment.data;
 
     // Expand XMP packet into individual entries
@@ -138,7 +142,7 @@ function tryExpandNovelAIWebpFormat(text: string): EntryRecord | null {
 /**
  * Map metadata segment source to keyword
  */
-function sourceToKeyword(source: MetadataSegmentSource): string {
+function sourceToKeyword(source: MetadataSegmentSource): string | undefined {
   switch (source.type) {
     case 'jpegCom':
       return 'Comment';
@@ -150,6 +154,9 @@ function sourceToKeyword(source: MetadataSegmentSource): string {
       return source.prefix ?? 'Make';
     case 'exifModel':
       return source.prefix ?? 'Model';
+    case 'exifDocumentName':
+    case 'exifSoftware':
+      return undefined;
     case 'xmpPacket':
       return 'XML:com.adobe.xmp';
   }

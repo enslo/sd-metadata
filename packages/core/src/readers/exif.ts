@@ -7,10 +7,12 @@
 import type { MetadataSegment } from '../types';
 import { readUint16, readUint32 } from '../utils/binary';
 import {
+  DOCUMENT_NAME_TAG,
   EXIF_IFD_POINTER_TAG,
   IMAGE_DESCRIPTION_TAG,
   MAKE_TAG,
   MODEL_TAG,
+  SOFTWARE_TAG,
   USER_COMMENT_TAG,
 } from '../utils/exif-constants';
 
@@ -35,11 +37,24 @@ const PREFIXED_TAG_SOURCES: Record<
 };
 
 /**
+ * IFD0 ASCII tags kept as they are, without looking for a label
+ *
+ * NovelAI writes its Title chunk to DocumentName and its Source chunk to
+ * Software; reading them lets a NovelAI file keep its layout when it is
+ * written again (see samples/webp/novelai-*.webp).
+ */
+const PLAIN_TAG_SOURCES: Record<number, 'exifDocumentName' | 'exifSoftware'> = {
+  [DOCUMENT_NAME_TAG]: 'exifDocumentName',
+  [SOFTWARE_TAG]: 'exifSoftware',
+};
+
+/**
  * Parse Exif TIFF structure and extract all metadata segments
  *
  * Extracts metadata from:
  * - ImageDescription (0x010E), Make (0x010F), Model (0x0110) - see
  *   {@link PREFIXED_TAG_SOURCES}
+ * - DocumentName (0x010D), Software (0x0131) - see {@link PLAIN_TAG_SOURCES}
  * - UserComment (0x9286) - Used by most tools
  *
  * @param exifData - TIFF data (starting with II/MM byte order marker)
@@ -124,7 +139,13 @@ function extractTagsFromIfd(
 
     // Process known tags
     const prefixedSource = PREFIXED_TAG_SOURCES[tag];
-    if (prefixedSource) {
+    const plainSource = PLAIN_TAG_SOURCES[tag];
+    if (plainSource) {
+      const text = decodeAsciiString(tagData);
+      if (text) {
+        segments.push({ source: { type: plainSource }, data: text });
+      }
+    } else if (prefixedSource) {
       const text = decodeAsciiString(tagData);
       if (text) {
         const { prefix, body } = splitPrefixedText(text);
@@ -136,8 +157,14 @@ function extractTagsFromIfd(
     } else if (tag === USER_COMMENT_TAG) {
       const text = decodeUserComment(tagData, isLittleEndian);
       if (text) {
+        // UTF-8 behind the ASCII prefix (NovelAI) is written back that way
+        const utf8 =
+          hasAsciiPrefix(tagData) && decodeAscii(tagData.slice(8)).utf8;
         segments.push({
-          source: { type: 'exifUserComment' },
+          source: {
+            type: 'exifUserComment',
+            ...(utf8 && { encoding: 'utf8' }),
+          },
           data: text,
         });
       }
@@ -263,19 +290,8 @@ export function decodeUserComment(
     return decodeUtf16(data.slice(8), isLittleEndian);
   }
 
-  // Check for ASCII prefix
-  if (
-    data[0] === 0x41 && // A
-    data[1] === 0x53 && // S
-    data[2] === 0x43 && // C
-    data[3] === 0x49 && // I
-    data[4] === 0x49 && // I
-    data[5] === 0x00 && // NULL
-    data[6] === 0x00 && // NULL
-    data[7] === 0x00 // NULL
-  ) {
-    // ASCII encoded
-    return decodeAscii(data.slice(8));
+  if (hasAsciiPrefix(data)) {
+    return decodeAscii(data.slice(8)).text;
   }
 
   // Try UTF-8 (for ComfyUI JSON format without prefix)
@@ -354,10 +370,42 @@ function decodeUtf16LE(data: Uint8Array): string {
 }
 
 /**
- * Decode ASCII string, stopping at first null byte
+ * Whether UserComment data starts with the "ASCII\0\0\0" encoding prefix
  */
-function decodeAscii(data: Uint8Array): string {
+function hasAsciiPrefix(data: Uint8Array): boolean {
+  return (
+    data.length >= 8 &&
+    data[0] === 0x41 && // A
+    data[1] === 0x53 && // S
+    data[2] === 0x43 && // C
+    data[3] === 0x49 && // I
+    data[4] === 0x49 && // I
+    data[5] === 0x00 &&
+    data[6] === 0x00 &&
+    data[7] === 0x00
+  );
+}
+
+/**
+ * Decode an ASCII-prefixed comment, stopping at the first null byte
+ *
+ * NovelAI writes UTF-8 behind the ASCII prefix, so bytes that form valid
+ * UTF-8 are read as UTF-8. Anything else falls back to windows-1252, which
+ * maps every byte to a character of its own.
+ *
+ * @param data - Comment bytes after the prefix
+ * @returns The text, and whether it holds UTF-8 beyond ASCII
+ */
+function decodeAscii(data: Uint8Array): { text: string; utf8: boolean } {
   const nullIndex = data.indexOf(0);
   const sliced = nullIndex >= 0 ? data.subarray(0, nullIndex) : data;
-  return new TextDecoder('ascii').decode(sliced);
+  if (sliced.every((byte) => byte <= 0x7f)) {
+    return { text: new TextDecoder('ascii').decode(sliced), utf8: false };
+  }
+  try {
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    return { text: decoder.decode(sliced), utf8: true };
+  } catch {
+    return { text: new TextDecoder('ascii').decode(sliced), utf8: false };
+  }
 }

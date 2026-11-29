@@ -8,6 +8,7 @@ import {
 import { expectNovelAIRawEqual, expectRawEqual } from '../helpers/raw-equal';
 import {
   droppedPngChunks,
+  droppedSegments,
   isItxtUpgradeExpected,
   isRawMismatchExpected,
   JPEG_SAMPLES,
@@ -170,7 +171,9 @@ describe('Round-trip preservation', () => {
 
         // Raw comparison (skip for raw mismatch expected files)
         if (!isRawMismatchExpected(filename)) {
-          expectRawEqual(finalRead.raw, originalMetadata.raw);
+          expectRawEqual(finalRead.raw, originalMetadata.raw, {
+            droppedSegments: droppedSegments(filename),
+          });
         }
       });
     }
@@ -207,11 +210,13 @@ describe('Round-trip preservation', () => {
 
         // Raw comparison (skip for raw mismatch expected files)
         if (!isRawMismatchExpected(filename)) {
-          // NovelAI needs special handling for Description correction
+          // NovelAI lists its IFD0 tags in an order of its own
           if (filename.startsWith('novelai')) {
             expectNovelAIRawEqual(finalRead.raw, originalMetadata.raw);
           } else {
-            expectRawEqual(finalRead.raw, originalMetadata.raw);
+            expectRawEqual(finalRead.raw, originalMetadata.raw, {
+              droppedSegments: droppedSegments(filename),
+            });
           }
         }
       });
@@ -249,7 +254,7 @@ describe('Round-trip preservation', () => {
 
         // Raw comparison (skip for raw mismatch expected files)
         if (!isRawMismatchExpected(filename)) {
-          // NovelAI needs special handling for Description correction
+          // NovelAI lists its IFD0 tags in an order of its own
           if (filename.startsWith('novelai')) {
             expectNovelAIRawEqual(finalRead.raw, originalMetadata.raw);
           } else {

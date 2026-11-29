@@ -520,3 +520,105 @@ describe('Format conversion accuracy', () => {
     });
   });
 });
+
+/**
+ * Find the TIFF structure of an image's Exif: the APP1 segment of a JPEG
+ * or the EXIF chunk of a WebP, without the "Exif\0\0" header if present
+ */
+function findExifTiff(data: Uint8Array): Uint8Array {
+  const header = new TextEncoder().encode('Exif\0\0');
+  const hasHeader = (at: number) => header.every((b, i) => data[at + i] === b);
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+
+  if (data[0] === 0xff && data[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 4 <= data.length && data[offset] === 0xff) {
+      const length = view.getUint16(offset + 2);
+      if (data[offset + 1] === 0xe1 && hasHeader(offset + 4)) {
+        return data.subarray(offset + 10, offset + 2 + length);
+      }
+      offset += 2 + length;
+    }
+  } else {
+    let offset = 12;
+    while (offset + 8 <= data.length) {
+      const id = String.fromCharCode(...data.subarray(offset, offset + 4));
+      const size = view.getUint32(offset + 4, true);
+      if (id === 'EXIF') {
+        const start = offset + 8;
+        return data.subarray(
+          hasHeader(start) ? start + 6 : start,
+          start + size,
+        );
+      }
+      offset += 8 + size + (size % 2);
+    }
+  }
+  throw new Error('No Exif found');
+}
+
+/**
+ * List the tags of a TIFF's IFD0 and Exif IFD as "<ifd>:<tag>/<type>",
+ * sorted, with the encoding prefix of a UserComment appended
+ */
+function listExifTags(tiff: Uint8Array): string[] {
+  const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);
+  const le = tiff[0] === 0x49;
+  const tags: string[] = [];
+
+  const scan = (ifdOffset: number, ifd: string) => {
+    const count = view.getUint16(ifdOffset, le);
+    for (let i = 0; i < count; i++) {
+      const entry = ifdOffset + 2 + i * 12;
+      const tag = view.getUint16(entry, le);
+      const type = view.getUint16(entry + 2, le);
+      const value = view.getUint32(entry + 8, le);
+      const name = `${ifd}:${tag.toString(16).padStart(4, '0')}/${type}`;
+      if (tag === 0x9286) {
+        const prefix = tiff.subarray(value, value + 8);
+        tags.push(`${name} ${String.fromCharCode(...prefix)}`);
+      } else {
+        tags.push(name);
+      }
+      if (tag === 0x8769) scan(value, 'exif');
+    }
+  };
+
+  scan(view.getUint32(4, le), 'ifd0');
+  return tags.sort();
+}
+
+describe('NovelAI Exif layout', () => {
+  const novelaiPngs = PNG_SAMPLES.filter((f) => f.startsWith('novelai'));
+
+  // NovelAI's own WebP: DocumentName, ImageDescription and Software in
+  // IFD0, UserComment with the ASCII prefix in the Exif IFD
+  const nativeTags = listExifTags(
+    findExifTiff(loadSample('webp', 'novelai-v5-full.webp')),
+  );
+
+  it("should match every NovelAI WebP sample's tags", () => {
+    for (const filename of WEBP_SAMPLES.filter((f) =>
+      f.startsWith('novelai'),
+    )) {
+      const tags = listExifTags(findExifTiff(loadSample('webp', filename)));
+      expect(tags, filename).toEqual(nativeTags);
+    }
+  });
+
+  for (const filename of novelaiPngs) {
+    for (const target of ['jpeg', 'webp'] as const) {
+      it(`should write ${filename} to ${target.toUpperCase()} with those tags`, () => {
+        const parseResult = read(loadSample('png', filename), { strict: true });
+        const base =
+          target === 'jpeg' ? createMinimalJpeg() : createMinimalWebp();
+
+        const result = write(base, parseResult);
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+
+        expect(listExifTags(findExifTiff(result.value))).toEqual(nativeTags);
+      });
+    }
+  }
+});

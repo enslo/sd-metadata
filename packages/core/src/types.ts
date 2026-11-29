@@ -67,10 +67,22 @@ export interface ITXtChunk {
  * Used for round-tripping: reading and writing back to the correct location.
  */
 export type MetadataSegmentSource =
-  | { type: 'exifUserComment' }
+  | {
+      type: 'exifUserComment';
+      /**
+       * How `write()` encodes text beyond ASCII. Without it, such text is
+       * written as UTF-16BE behind the `UNICODE` prefix, which is what
+       * piexif-based tools (A1111) read back. `utf8` writes the UTF-8 bytes
+       * behind the `ASCII` prefix, the way NovelAI does; a comment read in
+       * that form carries it, so it is written back unchanged.
+       */
+      encoding?: 'utf8';
+    }
   | { type: 'exifImageDescription'; prefix?: string }
+  | { type: 'exifDocumentName' }
   | { type: 'exifMake'; prefix?: string }
   | { type: 'exifModel'; prefix?: string }
+  | { type: 'exifSoftware' }
   | { type: 'jpegCom' }
   | { type: 'xmpPacket' };
 

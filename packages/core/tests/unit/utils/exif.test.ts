@@ -5,10 +5,12 @@ import {
 } from '../../../src/readers/exif';
 import type { MetadataSegment } from '../../../src/types';
 import {
+  DOCUMENT_NAME_TAG,
   EXIF_IFD_POINTER_TAG,
   IMAGE_DESCRIPTION_TAG,
   MAKE_TAG,
   MODEL_TAG,
+  SOFTWARE_TAG,
   USER_COMMENT_TAG,
 } from '../../../src/utils/exif-constants';
 import { buildExifTiffData } from '../../../src/writers/exif';
@@ -69,6 +71,46 @@ function readUserCommentRaw(tiff: Uint8Array): Uint8Array | undefined {
   };
 
   return scan(view.getUint32(4, le));
+}
+
+/** "ASCII\0\0\0", the UserComment prefix NovelAI writes */
+const ASCII_PREFIX = [0x41, 0x53, 0x43, 0x49, 0x49, 0x00, 0x00, 0x00];
+
+/**
+ * Build a big-endian TIFF holding a UserComment with the exact bytes
+ */
+function buildUserCommentTiff(comment: Uint8Array): Uint8Array {
+  // 8 header + IFD0 (2 + 12 + 4) + Exif IFD (2 + 12 + 4)
+  const exifIfdOffset = 26;
+  const valueOffset = 44;
+  const data = new Uint8Array(valueOffset + comment.length);
+  const view = new DataView(data.buffer);
+
+  data.set([0x4d, 0x4d], 0); // "MM" (big-endian)
+  view.setUint16(2, 42);
+  view.setUint32(4, 8); // IFD0 offset
+  view.setUint16(8, 1);
+  view.setUint16(10, EXIF_IFD_POINTER_TAG);
+  view.setUint16(12, 4); // LONG
+  view.setUint32(14, 1);
+  view.setUint32(18, exifIfdOffset);
+  view.setUint32(22, 0);
+  view.setUint16(exifIfdOffset, 1);
+  view.setUint16(exifIfdOffset + 2, USER_COMMENT_TAG);
+  view.setUint16(exifIfdOffset + 4, 7); // UNDEFINED
+  view.setUint32(exifIfdOffset + 6, comment.length);
+  view.setUint32(exifIfdOffset + 10, valueOffset);
+  view.setUint32(exifIfdOffset + 14, 0);
+  data.set(comment, valueOffset);
+
+  return data;
+}
+
+/**
+ * UserComment bytes: the ASCII prefix followed by the given bytes
+ */
+function asciiPrefixed(bytes: Uint8Array | number[]): Uint8Array {
+  return new Uint8Array([...ASCII_PREFIX, ...bytes]);
 }
 
 /**
@@ -371,6 +413,64 @@ describe('Exif Utils - Decoding', () => {
       expect(result.at(0)?.data).toBe('http://example.com');
     });
 
+    it('should extract DocumentName and Software tags', () => {
+      const segments: MetadataSegment[] = [
+        { source: { type: 'exifDocumentName' }, data: 'AI generated image' },
+        {
+          source: { type: 'exifSoftware' },
+          data: 'NovelAI Diffusion V5 0ADF9AB7',
+        },
+      ];
+      const tiffData = buildExifTiffData(segments);
+
+      expect(parseExifMetadataSegments(tiffData)).toEqual(segments);
+    });
+
+    it('should not look for a label in DocumentName or Software', () => {
+      for (const tag of [DOCUMENT_NAME_TAG, SOFTWARE_TAG]) {
+        const tiffData = buildAsciiTagTiff(tag, 'Workflow: {"nodes": []}');
+
+        const result = parseExifMetadataSegments(tiffData);
+
+        expect(result).toHaveLength(1);
+        expect(result.at(0)?.source).not.toHaveProperty('prefix');
+        expect(result.at(0)?.data).toBe('Workflow: {"nodes": []}');
+      }
+    });
+
+    it('should read UTF-8 behind the ASCII prefix and mark it for writing back', () => {
+      // NovelAI WebP: raw UTF-8 in an ASCII-prefixed UserComment
+      const text = '{"Description":"1girl, #テスト"}';
+      const tiffData = buildUserCommentTiff(
+        asciiPrefixed(new TextEncoder().encode(text)),
+      );
+
+      expect(parseExifMetadataSegments(tiffData)).toEqual([
+        { source: { type: 'exifUserComment', encoding: 'utf8' }, data: text },
+      ]);
+    });
+
+    it('should not mark an ASCII-prefixed comment that is plain ASCII', () => {
+      const tiffData = buildUserCommentTiff(
+        asciiPrefixed(new TextEncoder().encode('Steps: 20')),
+      );
+
+      expect(parseExifMetadataSegments(tiffData)).toEqual([
+        { source: { type: 'exifUserComment' }, data: 'Steps: 20' },
+      ]);
+    });
+
+    it('should read bytes that are not UTF-8 behind the ASCII prefix as windows-1252', () => {
+      // "café" in windows-1252: 0xE9 alone is not valid UTF-8
+      const tiffData = buildUserCommentTiff(
+        asciiPrefixed([0x63, 0x61, 0x66, 0xe9]),
+      );
+
+      expect(parseExifMetadataSegments(tiffData)).toEqual([
+        { source: { type: 'exifUserComment' }, data: 'café' },
+      ]);
+    });
+
     it('should return empty array for invalid TIFF (bad byte order)', () => {
       const data = new Uint8Array([0x00, 0x00, 0x00, 0x2a]);
 
@@ -587,6 +687,54 @@ describe('Exif Utils - Encoding', () => {
       expect(result.length).toBeGreaterThan(0);
     });
 
+    it('should write DocumentName and Software to their IFD0 tags', () => {
+      const segments: MetadataSegment[] = [
+        { source: { type: 'exifDocumentName' }, data: 'AI generated image' },
+        { source: { type: 'exifSoftware' }, data: 'NovelAI Diffusion V5' },
+      ];
+
+      const result = buildExifTiffData(segments);
+
+      expect(readAsciiTagRaw(result, DOCUMENT_NAME_TAG)).toBe(
+        'AI generated image',
+      );
+      expect(readAsciiTagRaw(result, SOFTWARE_TAG)).toBe(
+        'NovelAI Diffusion V5',
+      );
+    });
+
+    it('should write UTF-8 behind the ASCII prefix for the utf8 encoding', () => {
+      const text = '{"Description":"1girl, #テスト"}';
+      const segments: MetadataSegment[] = [
+        { source: { type: 'exifUserComment', encoding: 'utf8' }, data: text },
+      ];
+
+      const comment = readUserCommentRaw(buildExifTiffData(segments));
+
+      // No NUL terminator, as NovelAI writes it
+      expect(comment).toEqual(asciiPrefixed(new TextEncoder().encode(text)));
+    });
+
+    it('should keep UTF-16BE for text beyond ASCII without an encoding', () => {
+      const segments: MetadataSegment[] = [
+        { source: { type: 'exifUserComment' }, data: 'テスト' },
+      ];
+
+      const comment = readUserCommentRaw(buildExifTiffData(segments));
+
+      expect(comment).toEqual(
+        new Uint8Array([
+          ...new TextEncoder().encode('UNICODE\0'),
+          0x30,
+          0xc6,
+          0x30,
+          0xb9,
+          0x30,
+          0xc8,
+        ]),
+      );
+    });
+
     it('should return empty array for empty segments', () => {
       const result = buildExifTiffData([]);
 
@@ -656,6 +804,29 @@ describe('Exif Utils - Round-trip', () => {
       {
         source: { type: 'exifModel', prefix: 'prompt' },
         data: '{"1": {"class_type": "KSampler"}}',
+      },
+    ];
+
+    const encoded = buildExifTiffData(segments);
+    const decoded = parseExifMetadataSegments(encoded);
+
+    expect(decoded).toEqual(segments);
+  });
+
+  it('should preserve the NovelAI tag layout through encode-decode cycle', () => {
+    const segments: MetadataSegment[] = [
+      { source: { type: 'exifDocumentName' }, data: 'NovelAI generated image' },
+      {
+        source: { type: 'exifImageDescription' },
+        data: '\x00\x00\x00\x001girl, #テスト',
+      },
+      {
+        source: { type: 'exifSoftware' },
+        data: 'NovelAI Diffusion V5 0ADF9AB7',
+      },
+      {
+        source: { type: 'exifUserComment', encoding: 'utf8' },
+        data: '{"Description":"\\u0000\\u0000\\u0000\\u00001girl, #テスト"}',
       },
     ];
 

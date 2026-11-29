@@ -24,8 +24,16 @@ import type {
 type SegmentPattern = MetadataSegmentSource['type'][];
 
 const EXPECTED_TO_JPEG_WEBP: Record<GenerationSoftware, SegmentPattern[]> = {
-  // NovelAI: Both ImageDescription and UserComment
-  novelai: [['exifImageDescription', 'exifUserComment']],
+  // NovelAI: DocumentName, ImageDescription, Software and UserComment, the
+  // layout of its own WebP files
+  novelai: [
+    [
+      'exifDocumentName',
+      'exifImageDescription',
+      'exifSoftware',
+      'exifUserComment',
+    ],
+  ],
 
   // A1111-family: UserComment only
   'sd-webui': [['exifUserComment']],
@@ -56,8 +64,9 @@ const EXPECTED_TO_JPEG_WEBP: Record<GenerationSoftware, SegmentPattern[]> = {
   tensorart: [['exifUserComment']],
   'stability-matrix': [['exifUserComment']],
 
-  // CivitAI: UserComment (JSON or A1111 text)
-  civitai: [['exifUserComment']],
+  // CivitAI: UserComment (JSON or A1111 text); its own JPEGs add a Software
+  // tag holding a UUID
+  civitai: [['exifUserComment'], ['exifSoftware', 'exifUserComment']],
 
   // InvokeAI: UserComment (KV JSON)
   invokeai: [['exifUserComment']],
@@ -67,7 +76,8 @@ const EXPECTED_TO_JPEG_WEBP: Record<GenerationSoftware, SegmentPattern[]> = {
 
   // Simple formats: UserComment only
   'hf-space': [['exifUserComment']],
-  fooocus: [['exifUserComment']],
+  // Fooocus JPEG/WebP add a Software tag with its version
+  fooocus: [['exifUserComment'], ['exifSoftware', 'exifUserComment']],
   'ruined-fooocus': [['exifUserComment']],
   easydiffusion: [['exifUserComment']],
 

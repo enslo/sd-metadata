@@ -24,9 +24,16 @@ const NOVELAI_SOFTWARE = 'NovelAI';
  * - Generation time: time ("Generation_time" in V3)
  * - Comment: full JSON parameters
  *
- * V4 and later prefix the ImageDescription with four NUL bytes; V3 does
- * not. The "Generation_time" spelling marks V3 output, so the prefix is
- * left out for it.
+ * The segments follow the Exif layout of NovelAI's own WebP files (see
+ * samples/webp/novelai-*.webp):
+ * - DocumentName: Title
+ * - ImageDescription: Description
+ * - Software: Source
+ * - UserComment: every chunk as JSON, UTF-8 behind the ASCII prefix
+ *
+ * V4 and later prefix the Description with four NUL bytes, both in the
+ * ImageDescription and in the JSON; V3 does not. The "Generation_time"
+ * spelling marks V3 output, so the prefix is left out for it.
  *
  * @param chunks - PNG text chunks
  * @returns Metadata segments for JPEG/WebP
@@ -34,33 +41,47 @@ const NOVELAI_SOFTWARE = 'NovelAI';
 export function convertNovelaiPngToSegments(
   chunks: PngTextChunk[],
 ): MetadataSegment[] {
-  // Build segments array declaratively
-  const description = chunks.find((c) => c.keyword === 'Description');
+  const find = (keyword: string) => chunks.find((c) => c.keyword === keyword);
+  const title = find('Title');
+  const description = find('Description');
+  const source = find('Source');
   const isV3 = chunks.some((c) => c.keyword === 'Generation_time');
-  const descriptionSegment: MetadataSegment | undefined = description && {
-    source: { type: 'exifImageDescription' },
-    data: isV3 ? description.text : `\0\0\0\0${description.text}`,
-  };
+  const descriptionPrefix = isV3 ? '' : '\0\0\0\0';
 
-  const data = buildUserCommentJson(chunks);
-  const userCommentSegment: MetadataSegment = {
-    source: { type: 'exifUserComment' },
-    data: JSON.stringify(data),
-  };
-
-  return [descriptionSegment, userCommentSegment].filter(
-    (segment) => segment !== undefined,
-  );
+  const segments: Array<MetadataSegment | undefined> = [
+    title && { source: { type: 'exifDocumentName' }, data: title.text },
+    description && {
+      source: { type: 'exifImageDescription' },
+      data: `${descriptionPrefix}${description.text}`,
+    },
+    source && { source: { type: 'exifSoftware' }, data: source.text },
+    {
+      source: { type: 'exifUserComment', encoding: 'utf8' },
+      data: JSON.stringify(buildUserCommentJson(chunks, descriptionPrefix)),
+    },
+  ];
+  return segments.filter((segment) => segment !== undefined);
 }
 
 /**
  * Build UserComment JSON from PNG chunks in NovelAI's standard key order
+ *
+ * @param chunks - PNG text chunks
+ * @param descriptionPrefix - What NovelAI puts in front of the Description
  */
-function buildUserCommentJson(chunks: PngTextChunk[]): Record<string, string> {
+function buildUserCommentJson(
+  chunks: PngTextChunk[],
+  descriptionPrefix: string,
+): Record<string, string> {
   return Object.fromEntries(
     NOVELAI_KEY_ORDER.flatMap((key) => {
       const chunk = chunks.find((c) => c.keyword === key);
-      return chunk ? [[key, chunk.text]] : [];
+      if (!chunk) return [];
+      const text =
+        key === 'Description'
+          ? `${descriptionPrefix}${chunk.text}`
+          : chunk.text;
+      return [[key, text]];
     }),
   );
 }
@@ -116,7 +137,7 @@ function parseSegments(
 
   const jsonData = parsed.value;
 
-  // Extract Description text (prefer exifImageDescription over corrupted JSON)
+  // Extract Description text (prefer exifImageDescription over the JSON)
   const descriptionText = extractDescriptionText(
     descriptionSeg,
     stringify(jsonData.Description),
@@ -145,8 +166,10 @@ function parseSegments(
 /**
  * Extract Description text from exifImageDescription or UserComment JSON
  *
- * NovelAI WebP has corrupted UTF-8 in UserComment JSON Description,
- * so we prefer the clean exifImageDescription segment when available.
+ * The ImageDescription is preferred: earlier versions of this library read
+ * the UTF-8 in NovelAI's UserComment as windows-1252 and, when copying a
+ * NovelAI WebP to JPEG/WebP, wrote that misread JSON Description back, while
+ * the ImageDescription stayed intact.
  */
 function extractDescriptionText(
   descriptionSeg: MetadataSegment | undefined,
