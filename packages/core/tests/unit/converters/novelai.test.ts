@@ -165,9 +165,94 @@ describe('NovelAI converter - missing segments', () => {
   });
 
   it('should produce no chunks without a UserComment', () => {
-    const [description] = novelaiSegments('Generation time');
-    const segments = [description].filter((s) => s !== undefined);
+    const segments = novelaiSegments('Generation time').filter(
+      (s) => s.source.type !== 'exifUserComment',
+    );
 
     expect(convertNovelaiSegmentsToPng(segments)).toEqual([]);
+  });
+});
+
+describe('NovelAI converter - Description source', () => {
+  /**
+   * Segments with a Description as the reader returns it: the
+   * ImageDescription trimmed (and split at a label-like start), the JSON
+   * exact
+   */
+  const segments = (
+    imageDescription: MetadataSegment | undefined,
+    jsonDescription: string,
+    encoding?: 'utf8',
+  ): MetadataSegment[] =>
+    [
+      imageDescription,
+      {
+        source: { type: 'exifUserComment', ...(encoding && { encoding }) },
+        data: JSON.stringify({
+          Comment: '{"prompt": "1girl"}',
+          Description: jsonDescription,
+          Software: 'NovelAI',
+        }),
+      } satisfies MetadataSegment,
+    ].filter((s) => s !== undefined);
+  const description = (chunks: PngTextChunk[]) =>
+    chunks.find((c) => c.keyword === 'Description')?.text;
+  const imageDescription = (data: string): MetadataSegment => ({
+    source: { type: 'exifImageDescription' },
+    data,
+  });
+
+  it('should keep whitespace the ImageDescription lost', () => {
+    const chunks = convertNovelaiSegmentsToPng(
+      segments(
+        imageDescription('\x00\x00\x00\x001girl, #テスト'),
+        '\x00\x00\x00\x001girl, #テスト\n',
+        'utf8',
+      ),
+    );
+
+    expect(description(chunks)).toBe('1girl, #テスト\n');
+  });
+
+  it('should keep an empty Description whose ImageDescription was dropped', () => {
+    // NovelAI writes an empty ImageDescription ("\0"), which the reader drops
+    const chunks = convertNovelaiSegmentsToPng(segments(undefined, ''));
+
+    expect(description(chunks)).toBe('');
+  });
+
+  it('should keep a label-like start the reader split off', () => {
+    const chunks = convertNovelaiSegmentsToPng(
+      segments(
+        {
+          source: { type: 'exifImageDescription', prefix: 'artist' },
+          data: 'wlop, 1girl',
+        },
+        'artist: wlop, 1girl',
+      ),
+    );
+
+    expect(description(chunks)).toBe('artist: wlop, 1girl');
+  });
+
+  it('should trust a plain ASCII JSON without the utf8 mark', () => {
+    const chunks = convertNovelaiSegmentsToPng(
+      segments(imageDescription('1girl'), ' 1girl'),
+    );
+
+    expect(description(chunks)).toBe(' 1girl');
+  });
+
+  it('should prefer the ImageDescription over JSON beyond ASCII without the utf8 mark', () => {
+    // A NovelAI WebP copied by an earlier version of this library: the JSON
+    // Description was misread as windows-1252 and written back as UTF-16
+    const chunks = convertNovelaiSegmentsToPng(
+      segments(
+        imageDescription('\x00\x00\x00\x00#テスト'),
+        '\x00\x00\x00\x00#ãƒ†ã‚¹ãƒˆ',
+      ),
+    );
+
+    expect(description(chunks)).toBe('#テスト');
   });
 });

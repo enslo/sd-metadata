@@ -5,7 +5,7 @@ import {
   createMinimalPng,
   createMinimalWebp,
 } from '../helpers/minimal-images';
-import { expectRawEqual } from '../helpers/raw-equal';
+import { expectNovelAIRawEqual, expectRawEqual } from '../helpers/raw-equal';
 import { expectRawStructure } from '../helpers/raw-structure';
 import {
   JPEG_SAMPLES,
@@ -620,5 +620,77 @@ describe('NovelAI Exif layout', () => {
         expect(listExifTags(findExifTiff(result.value))).toEqual(nativeTags);
       });
     }
+  }
+});
+
+describe('NovelAI Description through PNG', () => {
+  /**
+   * A NovelAI WebP sample with another Description, in both the
+   * ImageDescription and the UserComment JSON, keeping the sample's layout
+   */
+  const withDescription = (filename: string, description: string) => {
+    const original = loadSample('webp', filename);
+    const parsed = read(original, { strict: true });
+    if (parsed.status !== 'success' || parsed.raw.format !== 'webp') {
+      throw new Error(`${filename} did not parse`);
+    }
+    const prefix = filename === 'novelai-v3.webp' ? '' : '\0\0\0\0';
+    const segments = parsed.raw.segments.map((segment) => {
+      if (segment.source.type === 'exifImageDescription') {
+        return {
+          source: { type: segment.source.type },
+          data: prefix + description,
+        };
+      }
+      if (segment.source.type === 'exifUserComment') {
+        const json = JSON.parse(segment.data);
+        return {
+          ...segment,
+          data: JSON.stringify({ ...json, Description: prefix + description }),
+        };
+      }
+      return segment;
+    });
+    const written = write(original, {
+      ...parsed,
+      raw: { format: 'webp', segments },
+    });
+    if (!written.ok) throw new Error(`${filename} did not write`);
+    return read(written.value, { strict: true });
+  };
+
+  const cases: [file: string, description: string][] = [
+    ['novelai-v3.webp', ''],
+    ['novelai-v3.webp', ' 1girl, solo'],
+    ['novelai-v3.webp', 'artist: wlop, 1girl'],
+    ['novelai-v5-full.webp', '1girl, #テスト\n'],
+    ['novelai-v5-full.webp', '  '],
+    ['novelai-v5-full.webp', ''],
+  ];
+
+  for (const [filename, description] of cases) {
+    it(`should keep ${JSON.stringify(description)} from ${filename}`, () => {
+      const webp = withDescription(filename, description);
+      expect(webp.status).toBe('success');
+      if (webp.status !== 'success') return;
+
+      const png = write(createMinimalPng(), webp);
+      expect(png.ok).toBe(true);
+      if (!png.ok) return;
+      const pngRead = read(png.value, { strict: true });
+      expect(pngRead.status).toBe('success');
+      if (pngRead.status !== 'success' || pngRead.raw.format !== 'png') return;
+
+      const chunk = pngRead.raw.chunks.find((c) => c.keyword === 'Description');
+      expect(chunk?.text).toBe(description);
+
+      const back = write(createMinimalWebp(), pngRead);
+      expect(back.ok).toBe(true);
+      if (!back.ok) return;
+      const backRead = read(back.value, { strict: true });
+      expect(backRead.status).toBe('success');
+      if (backRead.status !== 'success') return;
+      expectNovelAIRawEqual(backRead.raw, webp.raw);
+    });
   }
 });

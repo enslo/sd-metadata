@@ -102,9 +102,10 @@ const NOVELAI_KEY_ORDER = [
 /**
  * Convert JPEG/WebP segments to NovelAI PNG chunks
  *
- * The UserComment JSON holds every chunk; the ImageDescription only
- * supplies a cleaner copy of the Description, so a file without it still
- * converts. Without a UserComment there is nothing to convert.
+ * The UserComment JSON holds every chunk, so a file without an
+ * ImageDescription still converts; see {@link extractDescriptionText} for
+ * when the ImageDescription supplies the Description instead. Without a
+ * UserComment there is nothing to convert.
  *
  * @param segments - Metadata segments from JPEG/WebP
  * @returns PNG text chunks
@@ -137,16 +138,16 @@ function parseSegments(
 
   const jsonData = parsed.value;
 
-  // Extract Description text (prefer exifImageDescription over the JSON)
   const descriptionText = extractDescriptionText(
     descriptionSeg,
     stringify(jsonData.Description),
+    isTrustedComment(userCommentSeg),
   );
 
   return [
     // Title (required, use default if missing)
     createTextChunk('Title', stringify(jsonData.Title) ?? NOVELAI_TITLE),
-    // Description (optional, prefer exifImageDescription over JSON)
+    // Description (optional)
     createEncodedChunk('Description', descriptionText, 'dynamic'),
     // Software (required, use default if missing)
     createTextChunk(
@@ -164,31 +165,54 @@ function parseSegments(
 }
 
 /**
- * Extract Description text from exifImageDescription or UserComment JSON
+ * Whether a UserComment holds the JSON exactly as NovelAI wrote it
  *
- * The ImageDescription is preferred: earlier versions of this library read
- * the UTF-8 in NovelAI's UserComment as windows-1252 and, when copying a
- * NovelAI WebP to JPEG/WebP, wrote that misread JSON Description back, while
- * the ImageDescription stayed intact.
+ * NovelAI writes the JSON as UTF-8 behind the ASCII prefix, which the reader
+ * marks `utf8` when the text goes beyond ASCII. Earlier versions of this
+ * library read those bytes as windows-1252 and, when copying a NovelAI WebP
+ * to JPEG/WebP, wrote the misread JSON back as UTF-16 behind the UNICODE
+ * prefix. Text beyond ASCII without the mark may therefore be misread; plain
+ * ASCII text cannot be.
+ */
+function isTrustedComment(segment: MetadataSegment): boolean {
+  if (segment.source.type === 'exifUserComment' && segment.source.encoding) {
+    return true;
+  }
+  for (let i = 0; i < segment.data.length; i++) {
+    if (segment.data.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
+
+/**
+ * Remove the four NUL bytes NovelAI V4 and later put before the Description
+ */
+const stripNulPrefix = (text: string): string =>
+  text.startsWith('\0\0\0\0') ? text.slice(4) : text;
+
+/**
+ * Extract Description text from the UserComment JSON or the ImageDescription
+ *
+ * The JSON keeps the Description exactly, an empty one included, while the
+ * reader trims an ImageDescription, drops an empty one and may take a
+ * leading "word: " for a label. The JSON is therefore used whenever it can
+ * be trusted (see {@link isTrustedComment}); otherwise the ImageDescription
+ * is preferred, as it stays intact where the JSON may be misread.
+ *
+ * @param descriptionSeg - ImageDescription segment, if any
+ * @param jsonDescription - Description from the UserComment JSON, if any
+ * @param trustJson - Whether the JSON holds the text as NovelAI wrote it
  */
 function extractDescriptionText(
   descriptionSeg: MetadataSegment | undefined,
   jsonDescription: string | undefined,
+  trustJson: boolean,
 ): string | undefined {
-  // First, try exifImageDescription segment (strip 4-byte null prefix)
+  if (trustJson && jsonDescription !== undefined) {
+    return stripNulPrefix(jsonDescription);
+  }
   if (descriptionSeg?.data) {
-    const data = descriptionSeg.data;
-    // NovelAI WebP format has 4-byte null prefix before ImageDescription
-    return data.startsWith('\0\0\0\0') ? data.slice(4) : data;
+    return stripNulPrefix(descriptionSeg.data);
   }
-
-  // Fallback: use JSON value (for non-NovelAI WebP sources)
-  if (jsonDescription) {
-    // Strip 4-byte null prefix if present
-    return jsonDescription.startsWith('\0\0\0\0')
-      ? jsonDescription.slice(4)
-      : jsonDescription;
-  }
-
-  return undefined;
+  return jsonDescription ? stripNulPrefix(jsonDescription) : undefined;
 }
