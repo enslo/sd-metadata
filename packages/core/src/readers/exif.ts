@@ -153,15 +153,17 @@ function extractTagsFromIfd(
  * Split a labelled tag value like "Workflow: {...}" into prefix and payload
  *
  * The separator varies by tool: Save Image Extended writes "Workflow: {...}"
- * while Save Animated WEBP writes "workflow:{...}". The space is therefore
- * optional, but omitting it only counts in front of a JSON object so that
- * ordinary values such as "http://example.com" keep their text intact.
+ * while Save Animated WEBP writes "workflow:{...}", so the space is optional.
+ * Every labelled value these tools write is a JSON object, and only a label
+ * in front of one counts: ordinary text that opens with "word: " (a NovelAI
+ * V3 prompt such as "artist: wlop, 1girl", stored without the NUL bytes
+ * later versions put first) or "http://example.com" keeps its text intact.
  *
  * @param text - Decoded tag value
  * @returns Prefix (absent when the value carries no label) and the payload
  */
 function splitPrefixedText(text: string): { prefix?: string; body: string } {
-  const match = text.match(/^([A-Za-z]+):(?:\s|(?=\{))/);
+  const match = text.match(/^([A-Za-z]+): ?(?=\{)/);
   if (!match) return { body: text };
   return { prefix: match[1], body: text.slice(match[0].length) };
 }
@@ -190,19 +192,15 @@ function getTypeSize(type: number): number {
 
 /**
  * Decode ASCII/UTF-8 string from tag data
+ *
+ * The text is kept as written, whitespace included, so that writing it back
+ * gives the same value: NovelAI's ImageDescription is the prompt, which may
+ * end with a line break. Only an empty value (a bare NUL) counts as absent.
  */
 function decodeAsciiString(data: Uint8Array): string | null {
-  try {
-    const decoder = new TextDecoder('utf-8', { fatal: false });
-    let text = decoder.decode(data);
-    // Remove null terminator if present
-    if (text.endsWith('\0')) {
-      text = text.slice(0, -1);
-    }
-    return text.trim() || null;
-  } catch {
-    return null;
-  }
+  const text = new TextDecoder('utf-8').decode(data);
+  // Remove null terminator if present
+  return (text.endsWith('\0') ? text.slice(0, -1) : text) || null;
 }
 
 /**

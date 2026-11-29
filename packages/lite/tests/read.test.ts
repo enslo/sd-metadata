@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { read as fullRead, stringify } from '../../core/src/index';
+import { read as fullRead, stringify, write } from '../../core/src/index';
 import { parse as liteRead } from '../src/index';
 
 const SAMPLES = join(import.meta.dirname, '../../../samples');
@@ -291,5 +291,35 @@ describe('Size from a resolution text', () => {
       expect(size, file).toMatch(/^\d+x\d+$/);
       expect(size, file).toBe(field(stringify(fullRead(data)), 'Size'));
     }
+  });
+});
+
+// An ImageDescription is lite's last fallback. Its text must come back as
+// written: whitespace kept, and "word: " in front of anything but JSON is
+// no label (a NovelAI V3 prompt is stored without the NUL bytes in front).
+describe('ImageDescription text', () => {
+  const jpegWith = (text: string): Uint8Array => {
+    const written = write(load('jpg', 'empty.jpg'), {
+      status: 'unrecognized',
+      raw: {
+        format: 'jpeg',
+        segments: [{ source: { type: 'exifImageDescription' }, data: text }],
+      },
+    });
+    if (!written.ok) throw new Error('write failed');
+    return written.value;
+  };
+
+  for (const text of ['artist: wlop, 1girl', ' 1girl, solo\n', '   ']) {
+    it(`should read ${JSON.stringify(text)} as written, like core`, () => {
+      const data = jpegWith(text);
+      expect(liteRead(data)).toBe(text);
+      expect(liteRead(data)).toBe(stringify(fullRead(data)));
+    });
+  }
+
+  it('should still take a label in front of JSON', () => {
+    const data = jpegWith('Workflow: {"nodes": []}');
+    expect(liteRead(data)).toBe('');
   });
 });
