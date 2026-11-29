@@ -21,8 +21,9 @@ const NOVELAI_SOFTWARE = 'NovelAI';
  * - Description: short prompt
  * - Software: \"NovelAI\"
  * - Source: version info
- * - Generation time: time ("Generation_time" in older V3 PNGs and in V3
- *   WebPs; the spelling is carried over as it is)
+ * - Generation time: time ("Generation_time" in V3 WebPs and in some V3
+ *   PNGs: novelai-v3.png, a txt2img, has it, novelai-v3-i2i-empty.png, an
+ *   img2img, does not; the spelling is carried over as it is)
  * - Comment: full JSON parameters
  *
  * The segments follow the Exif layout of NovelAI's own WebP files (see
@@ -170,7 +171,7 @@ function parseSegments(
     ),
     // Source (optional)
     createTextChunk('Source', stringify(jsonData.Source)),
-    // Generation time (optional, "Generation_time" in V3)
+    // Generation time (optional, "Generation_time" in V3 WebPs)
     createTextChunk('Generation time', stringify(jsonData['Generation time'])),
     createTextChunk('Generation_time', stringify(jsonData.Generation_time)),
     // Comment (optional)

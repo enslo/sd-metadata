@@ -15,7 +15,7 @@ const V3_COMMENT = '{"prompt": "1girl"}';
 /**
  * PNG chunks as NovelAI writes them
  *
- * @param timeKey - Generation time key ("Generation_time" in older V3 PNGs)
+ * @param timeKey - Generation time key ("Generation_time" in some V3 PNGs)
  * @param comment - Comment JSON, V4 and later by default
  * @param description - Description text
  */
@@ -112,7 +112,7 @@ describe('NovelAI converter', () => {
     });
 
     it('should leave out the NUL prefix for a V3 PNG spelled "Generation time"', () => {
-      // Current V3 PNGs use the V4 spelling (novelai-v3-i2i-empty.png)
+      // A V3 img2img PNG uses the V4 spelling (novelai-v3-i2i-empty.png)
       const segments = convertNovelaiPngToSegments(
         novelaiChunks('Generation time', V3_COMMENT),
       );

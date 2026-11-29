@@ -115,7 +115,8 @@ const EXPECTED_TO_PNG: Partial<Record<GenerationSoftware, ChunkPattern[]>> = {
       'Generation time',
       'Comment',
     ],
-    // V3 spells the generation time key with an underscore
+    // V3 WebPs, and some V3 PNGs, spell the generation time key with an
+    // underscore
     [
       'Title',
       'Description',
