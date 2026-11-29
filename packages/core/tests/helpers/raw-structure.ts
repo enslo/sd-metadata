@@ -36,12 +36,7 @@ const EXPECTED_TO_JPEG_WEBP: Record<GenerationSoftware, SegmentPattern[]> = {
   ],
 
   // A1111-family: UserComment only
-  // Save Image (LoraManager) adds the UI workflow as ImageDescription
-  // "Workflow:" next to its A1111 text
-  'sd-webui': [
-    ['exifUserComment'],
-    ['exifImageDescription', 'exifUserComment'],
-  ],
+  'sd-webui': [['exifUserComment']],
   'sd-next': [['exifUserComment']],
   forge: [['exifUserComment']],
   'forge-classic': [['exifUserComment']],
@@ -56,13 +51,19 @@ const EXPECTED_TO_JPEG_WEBP: Record<GenerationSoftware, SegmentPattern[]> = {
   // save-image-extended: exifImageDescription + exifMake
   // saveimage-plus: exifUserComment
   // comfy-image-saver (embed_workflow on): exifMake + exifModel + exifUserComment
+  // Save Image (LoraManager): exifImageDescription + exifUserComment
   comfyui: [
     ['exifMake', 'exifModel'],
     ['exifImageDescription', 'exifMake'],
+    // saveimage-plus, or the A1111-style text of a save node that wrote no
+    // graph (comfy-image-saver, Save Image (LoraManager))
     ['exifUserComment'],
     // The tag pair next to the node's A1111-style text, kept verbatim
     // between JPEG and WebP
     ['exifMake', 'exifModel', 'exifUserComment'],
+    // Save Image (LoraManager): the UI workflow as ImageDescription
+    // "Workflow:" next to its A1111-style text
+    ['exifImageDescription', 'exifUserComment'],
   ],
   // TensorArt and Stability Matrix are PNG-native formats without JPEG/WebP variants.
   // sd-metadata converts them using the saveimage-plus format (exifUserComment).
@@ -131,8 +132,7 @@ const EXPECTED_TO_PNG: Partial<Record<GenerationSoftware, ChunkPattern[]>> = {
   ],
 
   // A1111-family: parameters chunk
-  // Save Image (LoraManager) adds the UI workflow as a workflow chunk
-  'sd-webui': [['parameters'], ['parameters', 'workflow']],
+  'sd-webui': [['parameters']],
   'sd-next': [['parameters']],
   forge: [['parameters']],
   'forge-classic': [['parameters']],
@@ -144,6 +144,11 @@ const EXPECTED_TO_PNG: Partial<Record<GenerationSoftware, ChunkPattern[]>> = {
   comfyui: [
     ['prompt', 'workflow'],
     ['parameters', 'prompt', 'workflow'], // comfy-image-saver / saveimagewithmetadata variant
+    // A save node that wrote A1111-style text and no graph: Save Image
+    // (LoraManager), with or without its UI workflow, or comfy-image-saver
+    // converted from JPEG/WebP
+    ['parameters'],
+    ['parameters', 'workflow'],
   ],
 
   // TensorArt: uses generation_data + prompt

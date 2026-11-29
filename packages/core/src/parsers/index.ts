@@ -90,11 +90,15 @@ function routeToParser(entries: EntryRecord): InternalParseResult {
       // ComfyUI can use either JSON or A1111 text format (e.g., comfy-image-saver)
       const comfyResult = parseComfyUI(entries);
       if (comfyResult.ok) return comfyResult;
-      // Fallback to A1111 text format (treat as sd-webui since Version is
-      // absent), when there is such text: a cut-off JSON graph is not a prompt
-      return hasA1111Text(entries)
-        ? parseA1111(entries, 'sd-webui')
-        : comfyResult;
+      // A save node that wrote A1111-style text and no API prompt graph
+      // (Save Image (LoraManager), comfy-image-saver): the text is read, and
+      // the image stays ComfyUI with an empty graph, like a save that stored
+      // only the UI workflow. A cut-off JSON graph is not such a text.
+      if (!hasA1111Text(entries)) return comfyResult;
+      const textResult = parseA1111(entries, 'sd-webui');
+      return textResult.ok
+        ? Result.ok({ ...textResult.value, software: 'comfyui', nodes: {} })
+        : textResult;
     }
 
     case 'invokeai':

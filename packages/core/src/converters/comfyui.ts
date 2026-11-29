@@ -7,11 +7,15 @@
  *   Save Animated WEBP node) or exifUserComment with {"prompt": {...},
  *   "workflow": {...}} (saveimage-plus format)
  *
- * Also handles: tensorart, stability-matrix (same format)
+ * Save nodes that write A1111-style text and no API prompt graph (Save
+ * Image (LoraManager), comfy-image-saver) are converted as A1111 text, with
+ * the UI workflow next to it when there is one.
  */
 
 import type { MetadataSegment, PngTextChunk } from '../types';
+import { isA1111Text } from '../utils/a1111-text';
 import { segmentLabel } from '../utils/label';
+import { convertA1111PngToSegments, convertA1111SegmentsToPng } from './a1111';
 import { convertKvSegmentsToPng } from './base-json';
 import { createEncodedChunk } from './chunk-encoding';
 import { findSegment } from './utils';
@@ -33,6 +37,10 @@ import { findSegment } from './utils';
  * A1111-compatible text rendering for tools that don't understand the node
  * graph, redundant with — and never read back from — `prompt`.
  *
+ * Without a `prompt` chunk, a `parameters` chunk of A1111-style text is the
+ * metadata itself (Save Image (LoraManager) writes it next to the
+ * workflow), and the chunks are converted as A1111 text.
+ *
  * @param chunks - PNG text chunks
  * @returns Metadata segments for JPEG/WebP
  */
@@ -41,6 +49,11 @@ export function convertComfyUIPngToSegments(
 ): MetadataSegment[] {
   const prompt = chunks.find((c) => c.keyword === 'prompt');
   const workflow = chunks.find((c) => c.keyword === 'workflow');
+
+  const parameters = chunks.find((c) => c.keyword === 'parameters');
+  if (!prompt && parameters && isA1111Text(parameters.text)) {
+    return convertA1111PngToSegments(chunks);
+  }
 
   const segments: MetadataSegment[] = [];
   if (workflow) {
@@ -134,6 +147,8 @@ const tryParseSaveImagePlusFormat = (
  * Convert JPEG/WebP segments to ComfyUI PNG chunks
  *
  * Supports, in this order:
+ * - A1111-style text in UserComment with no `prompt` label anywhere: Save
+ *   Image (LoraManager), comfy-image-saver; converted as A1111 text
  * - labelled IFD0 ASCII tags: save-image-extended, Save Animated WEBP
  * - saveimage-plus format: exifUserComment with {"prompt": {...}, "workflow": {...}}
  * - unlabelled IFD0 ASCII tags in the save-image-extended layout
@@ -144,10 +159,36 @@ const tryParseSaveImagePlusFormat = (
 export function convertComfyUISegmentsToPng(
   segments: MetadataSegment[],
 ): PngTextChunk[] {
+  if (hasA1111TextOnly(segments)) {
+    return convertA1111SegmentsToPng(segments);
+  }
+
   return (
     tryParseExtendedFormat(segments, true) ??
     tryParseSaveImagePlusFormat(segments) ??
     tryParseExtendedFormat(segments, false) ??
     []
+  );
+}
+
+/**
+ * Whether a UserComment holds A1111-style text, not JSON, and no tag holds
+ * a prompt
+ *
+ * comfy-image-saver with embed_workflow on writes its A1111-style text next
+ * to a labelled prompt; the prompt then carries the metadata, as for its
+ * PNG.
+ */
+function hasA1111TextOnly(segments: MetadataSegment[]): boolean {
+  const userComment = findSegment(segments, 'exifUserComment');
+  if (
+    !userComment ||
+    userComment.data.trimStart().startsWith('{') ||
+    !isA1111Text(userComment.data)
+  ) {
+    return false;
+  }
+  return !segments.some(
+    (s) => segmentLabel(s.source)?.toLowerCase() === 'prompt',
   );
 }

@@ -838,6 +838,8 @@ describe('stringify - Unit Tests', () => {
     });
 
     it('should rebuild results of other software from the metadata', () => {
+      // A ComfyUI result read from its graph; comfy-image-saver's text next
+      // to it may hold "unknown" for unwired inputs
       const metadata: GenerationMetadata = {
         software: 'comfyui',
         prompt: 'test',
@@ -845,7 +847,9 @@ describe('stringify - Unit Tests', () => {
         width: 0,
         height: 0,
         sampling: { steps: 20 },
-        nodes: {},
+        nodes: {
+          '1': { class_type: 'CLIPTextEncode', inputs: { text: 'test' } },
+        },
       };
       const raw: RawMetadata = {
         format: 'png',
@@ -861,6 +865,26 @@ describe('stringify - Unit Tests', () => {
       expect(stringify({ status: 'success', metadata, raw })).toBe(
         'test\nSteps: 20',
       );
+    });
+
+    it('should keep the text of a ComfyUI result read from A1111-style text', () => {
+      // Save Image (LoraManager): no graph, so the result has an empty one
+      const text = '1girl\nSteps: 20, engine: ComfyUI, Version: ComfyUI';
+      const metadata: GenerationMetadata = {
+        software: 'comfyui',
+        prompt: '1girl',
+        negativePrompt: '',
+        width: 0,
+        height: 0,
+        sampling: { steps: 20 },
+        nodes: {},
+      };
+      const raw: RawMetadata = {
+        format: 'png',
+        chunks: [{ type: 'tEXt', keyword: 'parameters', text }],
+      };
+
+      expect(stringify({ status: 'success', metadata, raw })).toBe(text);
     });
 
     it('should rebuild when the raw data holds no text', () => {

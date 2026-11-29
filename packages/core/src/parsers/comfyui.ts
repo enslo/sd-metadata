@@ -74,7 +74,8 @@ export function parseComfyUI(entries: EntryRecord): InternalParseResult {
     // surface the image as ComfyUI with empty fields so software detection
     // and the raw view work — interpretation is intentionally given up.
     // A save node that wrote A1111 text next to the workflow (prompt
-    // embedding off) is left to the A1111 parser, which reads that text.
+    // embedding off) is left to the A1111 parser, which reads that text;
+    // parseMetadata keeps such an image ComfyUI with an empty graph.
     if (hasWorkflowOnlyChunk(entries) && !hasA1111Text(entries)) {
       return Result.ok({
         software: 'comfyui',
