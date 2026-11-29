@@ -866,6 +866,103 @@ describe('ComfyUI Parsers - Samples', () => {
       });
       expectComfyNodeGraph(meta.nodes);
     });
+
+    it('should parse comfyui-save-image-lora-manager.png', () => {
+      const meta = parsePngSample<ComfyUIMetadata>(
+        'comfyui-save-image-lora-manager.png',
+        parseMetadata,
+      );
+
+      // Save Image (LoraManager) writes A1111-style text to `parameters` and,
+      // with embed_workflow on, the UI workflow to `workflow`. There is no
+      // API prompt graph, so the text is what is read
+      expect(meta).toEqual({
+        software: 'sd-webui',
+        prompt:
+          'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v,',
+        negativePrompt:
+          'bad quality, worst quality, worst detail, sketch, censor,',
+        width: 1024,
+        height: 1024,
+        model: {
+          name: 'waiIllustriousSDXL_v170',
+          hash: 'F116B0C78F',
+        },
+        sampling: {
+          sampler: 'Euler a Karras',
+          steps: 20,
+          cfg: 5,
+          seed: '584254966786310',
+          clipSkip: 1,
+        },
+      });
+    });
+
+    it('should parse comfyui-save-image-lora-manager-without-workflow.png', () => {
+      const meta = parsePngSample<ComfyUIMetadata>(
+        'comfyui-save-image-lora-manager-without-workflow.png',
+        parseMetadata,
+      );
+
+      // embed_workflow off: the `parameters` chunk alone
+      expect(meta).toEqual({
+        software: 'sd-webui',
+        prompt:
+          'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v,',
+        negativePrompt:
+          'bad quality, worst quality, worst detail, sketch, censor,',
+        width: 1024,
+        height: 1024,
+        model: {
+          name: 'waiIllustriousSDXL_v170',
+          hash: 'F116B0C78F',
+        },
+        sampling: {
+          sampler: 'Euler a Karras',
+          steps: 20,
+          cfg: 5,
+          seed: '669106401983368',
+          clipSkip: 1,
+        },
+      });
+    });
+
+    it('should parse comfyui-save-image-lora-manager-lora-tags.png', () => {
+      const meta = parsePngSample<ComfyUIMetadata>(
+        'comfyui-save-image-lora-manager-lora-tags.png',
+        parseMetadata,
+      );
+
+      // add_loras_to_prompt on: a line of <lora:name:strength> tags follows
+      // the prompt, one value each (the model strength; the clip strengths
+      // -0.55 and 0.75 of the Lora Loader (LoraManager) are not written).
+      // LECO_BadHands, inactive in the loader, is in neither the tags nor
+      // the Hashes JSON
+      expect(meta).toEqual({
+        software: 'sd-webui',
+        prompt:
+          'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v, \n<lora:LECO_GoodHands:-0.6> <lora:8be1e5d2cc7cd938037337603fb51565:0.75>',
+        negativePrompt:
+          'bad quality, worst quality, worst detail, sketch, censor,',
+        width: 1024,
+        height: 1024,
+        model: {
+          name: 'waiIllustriousSDXL_v170',
+          hash: 'F116B0C78F',
+        },
+        sampling: {
+          sampler: 'Euler a Karras',
+          steps: 20,
+          cfg: 5,
+          seed: '458975548249684',
+          clipSkip: 1,
+        },
+        loras: [
+          { name: 'LECO_GoodHands', weight: -0.6 },
+          { name: '8be1e5d2cc7cd938037337603fb51565', weight: 0.75 },
+        ],
+      });
+    });
   });
 
   describe('WebP samples', () => {
@@ -1066,6 +1163,37 @@ describe('ComfyUI Parsers - Samples', () => {
           steps: 20,
           cfg: 8,
           sampler: 'euler_simple',
+        },
+      });
+    });
+
+    it('should parse comfyui-save-image-lora-manager.webp', () => {
+      const meta = parseConvertedSample<ComfyUIMetadata>(
+        'webp',
+        'comfyui-save-image-lora-manager.webp',
+      );
+
+      // Save Image (LoraManager) writes A1111-style text to UserComment and,
+      // with embed_workflow on, the UI workflow to ImageDescription as
+      // "Workflow:{...}"
+      expect(meta).toEqual({
+        software: 'sd-webui',
+        prompt:
+          'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v,',
+        negativePrompt:
+          'bad quality, worst quality, worst detail, sketch, censor,',
+        width: 1024,
+        height: 1024,
+        model: {
+          name: 'waiIllustriousSDXL_v170',
+          hash: 'F116B0C78F',
+        },
+        sampling: {
+          sampler: 'Euler a Karras',
+          steps: 20,
+          cfg: 5,
+          seed: '350010374508039',
+          clipSkip: 1,
         },
       });
     });
@@ -1414,6 +1542,37 @@ describe('ComfyUI Parsers - Samples', () => {
         nodes: expect.any(Object),
       });
       expectComfyNodeGraph(meta.nodes, ['extra', 'extraMetadata']);
+    });
+
+    it('should parse comfyui-save-image-lora-manager.jpg', () => {
+      const meta = parseConvertedSample<ComfyUIMetadata>(
+        'jpeg',
+        'comfyui-save-image-lora-manager.jpg',
+      );
+
+      // Saved with embed_workflow on, yet only the A1111-style UserComment is
+      // there: Save Image (LoraManager) stores the workflow in PNG and WebP
+      // only
+      expect(meta).toEqual({
+        software: 'sd-webui',
+        prompt:
+          'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v,',
+        negativePrompt:
+          'bad quality, worst quality, worst detail, sketch, censor,',
+        width: 1024,
+        height: 1024,
+        model: {
+          name: 'waiIllustriousSDXL_v170',
+          hash: 'F116B0C78F',
+        },
+        sampling: {
+          sampler: 'Euler a Karras',
+          steps: 20,
+          cfg: 5,
+          seed: '145429234371712',
+          clipSkip: 1,
+        },
+      });
     });
   });
 });

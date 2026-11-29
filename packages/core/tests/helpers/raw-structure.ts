@@ -36,7 +36,12 @@ const EXPECTED_TO_JPEG_WEBP: Record<GenerationSoftware, SegmentPattern[]> = {
   ],
 
   // A1111-family: UserComment only
-  'sd-webui': [['exifUserComment']],
+  // Save Image (LoraManager) adds the UI workflow as ImageDescription
+  // "Workflow:" next to its A1111 text
+  'sd-webui': [
+    ['exifUserComment'],
+    ['exifImageDescription', 'exifUserComment'],
+  ],
   'sd-next': [['exifUserComment']],
   forge: [['exifUserComment']],
   'forge-classic': [['exifUserComment']],
@@ -126,7 +131,8 @@ const EXPECTED_TO_PNG: Partial<Record<GenerationSoftware, ChunkPattern[]>> = {
   ],
 
   // A1111-family: parameters chunk
-  'sd-webui': [['parameters']],
+  // Save Image (LoraManager) adds the UI workflow as a workflow chunk
+  'sd-webui': [['parameters'], ['parameters', 'workflow']],
   'sd-next': [['parameters']],
   forge: [['parameters']],
   'forge-classic': [['parameters']],
