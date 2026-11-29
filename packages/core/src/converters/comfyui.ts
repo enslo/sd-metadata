@@ -66,6 +66,9 @@ export function convertComfyUIPngToSegments(
  *
  * The reader keeps each value's label as `prefix`, so route by label and fall
  * back to the save-image-extended layout for values that carry no label.
+ * Save Animated WEBP counts down from Make for every extra_pnginfo key, so
+ * a third key reaches DocumentName; labels are looked for there and in
+ * Software too. It writes Make and Model whenever it gets that far.
  *
  * @param labelled - Only match when at least one value carries a label;
  *   without one, a Make tag may be a camera's, so the UserComment is tried
@@ -84,7 +87,13 @@ const tryParseExtendedFormat = (
     return null;
   }
 
-  const tagged = [imageDescription, make, model].filter((s) => s !== undefined);
+  const tagged = [
+    imageDescription,
+    make,
+    model,
+    findSegment(segments, 'exifDocumentName'),
+    findSegment(segments, 'exifSoftware'),
+  ].filter((s) => s !== undefined);
   const byLabel = (keyword: string): string | undefined =>
     tagged.find(
       (s) => 'prefix' in s.source && s.source.prefix?.toLowerCase() === keyword,

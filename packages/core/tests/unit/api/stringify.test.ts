@@ -584,6 +584,25 @@ describe('formatRaw - Unit Tests', () => {
   });
 
   describe('JPEG format', () => {
+    it('should leave out DocumentName and Software unless they carry a label', () => {
+      const raw: RawMetadata = {
+        format: 'jpeg',
+        segments: [
+          { source: { type: 'exifSoftware' }, data: 'GIMP 3.0.6' },
+          { source: { type: 'exifDocumentName' }, data: 'image.jpg' },
+          {
+            source: { type: 'exifDocumentName', prefix: 'notes' },
+            data: '{"text": "hi"}',
+          },
+          { source: { type: 'jpegCom' }, data: 'GIMPで再保存しただけ' },
+        ],
+      };
+
+      const result = formatRaw(raw);
+
+      expect(result).toBe('{"text": "hi"}\n\nGIMPで再保存しただけ');
+    });
+
     it('should format single segment', () => {
       const raw: RawMetadata = {
         format: 'jpeg',

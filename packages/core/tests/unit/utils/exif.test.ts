@@ -441,15 +441,41 @@ describe('Exif Utils - Decoding', () => {
       }
     });
 
-    it('should not look for a label in DocumentName or Software', () => {
-      for (const tag of [DOCUMENT_NAME_TAG, SOFTWARE_TAG]) {
-        const tiffData = buildAsciiTagTiff(tag, 'Workflow: {"nodes": []}');
+    it('should split a label in front of JSON in every IFD0 ASCII tag', () => {
+      // Save Animated WEBP counts down from Make, so a third extra_pnginfo
+      // key reaches DocumentName
+      const tags = [
+        [DOCUMENT_NAME_TAG, 'exifDocumentName'],
+        [IMAGE_DESCRIPTION_TAG, 'exifImageDescription'],
+        [MAKE_TAG, 'exifMake'],
+        [MODEL_TAG, 'exifModel'],
+        [SOFTWARE_TAG, 'exifSoftware'],
+      ] as const;
+      for (const [tag, type] of tags) {
+        const tiffData = buildAsciiTagTiff(tag, 'notes:{"text": "hi"}');
 
-        const result = parseExifMetadataSegments(tiffData);
+        expect(parseExifMetadataSegments(tiffData)).toEqual([
+          { source: { type, prefix: 'notes' }, data: '{"text": "hi"}' },
+        ]);
+      }
+    });
 
-        expect(result).toHaveLength(1);
-        expect(result.at(0)?.source).not.toHaveProperty('prefix');
-        expect(result.at(0)?.data).toBe('Workflow: {"nodes": []}');
+    it('should keep the plain values of DocumentName and Software whole', () => {
+      const values = [
+        'NovelAI Diffusion V5 0ADF9AB7',
+        'Fooocus v2.5.5',
+        'Workflow: not JSON',
+      ];
+      const tags = [
+        [DOCUMENT_NAME_TAG, 'exifDocumentName'],
+        [SOFTWARE_TAG, 'exifSoftware'],
+      ] as const;
+      for (const [tag, type] of tags) {
+        for (const value of values) {
+          expect(
+            parseExifMetadataSegments(buildAsciiTagTiff(tag, value)),
+          ).toEqual([{ source: { type }, data: value }]);
+        }
       }
     });
 
@@ -877,6 +903,24 @@ describe('Exif Utils - Round-trip', () => {
       {
         source: { type: 'exifModel', prefix: 'prompt' },
         data: '{"1": {"class_type": "KSampler"}}',
+      },
+    ];
+
+    const encoded = buildExifTiffData(segments);
+    const decoded = parseExifMetadataSegments(encoded);
+
+    expect(decoded).toEqual(segments);
+  });
+
+  it('should preserve labels on DocumentName and Software through encode-decode cycle', () => {
+    const segments: MetadataSegment[] = [
+      {
+        source: { type: 'exifDocumentName', prefix: 'notes' },
+        data: '{"text": "hi"}',
+      },
+      {
+        source: { type: 'exifSoftware', prefix: 'Extra' },
+        data: '{"a": 1}',
       },
     ];
 
