@@ -5,10 +5,21 @@
  * A1111 format stores metadata as plain text in:
  * - PNG: `parameters` tEXt/iTXt chunk (dynamic selection)
  * - JPEG/WebP: Exif UserComment
+ *
+ * ComfyUI save nodes that write A1111 text can store the UI workflow next to
+ * it. Save Image (LoraManager) writes a `workflow` chunk in PNG and an
+ * ImageDescription "Workflow:" tag in WebP, so the two are converted into
+ * each other.
  */
 
 import type { MetadataSegment, PngTextChunk } from '../types';
 import { createEncodedChunk } from './chunk-encoding';
+
+/** IFD0 tag Save Image (LoraManager) writes the workflow to, and its label */
+const WORKFLOW_SOURCE = {
+  type: 'exifImageDescription',
+  prefix: 'Workflow',
+} as const;
 
 /**
  * Convert A1111-format PNG chunks to JPEG/WebP segments
@@ -25,7 +36,10 @@ export function convertA1111PngToSegments(
     return [];
   }
 
+  const workflow = chunks.find((c) => c.keyword === 'workflow');
+
   return [
+    ...(workflow ? [{ source: WORKFLOW_SOURCE, data: workflow.text }] : []),
     {
       source: { type: 'exifUserComment' },
       data: parameters.text,
@@ -35,6 +49,9 @@ export function convertA1111PngToSegments(
 
 /**
  * Convert JPEG/WebP segments to A1111-format PNG chunks
+ *
+ * The workflow is found by its label, not by the tag holding it, as the
+ * reader keeps the label of every IFD0 ASCII tag as `prefix`.
  *
  * @param segments - Metadata segments from JPEG/WebP
  * @returns PNG text chunks
@@ -47,6 +64,15 @@ export function convertA1111SegmentsToPng(
     return [];
   }
 
-  // Use dynamic selection (tEXt for ASCII, iTXt for non-ASCII)
-  return createEncodedChunk('parameters', userComment.data, 'dynamic');
+  const workflow = segments.find(
+    (s) =>
+      'prefix' in s.source && s.source.prefix?.toLowerCase() === 'workflow',
+  );
+
+  // Use dynamic selection (tEXt for Latin-1, iTXt beyond), as PIL's
+  // PngInfo.add_text does for both chunks
+  return [
+    ...createEncodedChunk('parameters', userComment.data, 'dynamic'),
+    ...createEncodedChunk('workflow', workflow?.data, 'dynamic'),
+  ];
 }
