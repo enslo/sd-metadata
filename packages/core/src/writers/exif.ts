@@ -250,13 +250,16 @@ function encodeUserComment(text: string, encoding?: 'utf8'): Uint8Array {
 }
 
 /**
- * Prefixes written without a space after the colon, matching ComfyUI's own
- * Save Animated WEBP node byte-for-byte (Python: f"{key}:{json.dumps(value)}").
- * Every other prefix (e.g. save-image-extended's Title Case "Workflow"/
- * "Prompt") keeps the ": " separator, matching that tool's own real-world
- * output — see comfyui-save-image-extended.webp in samples/.
+ * Prefixes written with a space after the colon: save-image-extended's
+ * Title Case "Workflow" and "Prompt", the only labels it writes, as in its
+ * own output (see comfyui-save-image-extended.webp in samples/).
+ *
+ * Every other prefix is written without one, the way ComfyUI's own Save
+ * Animated WEBP node writes prompt and every extra_pnginfo key byte for
+ * byte (Python: "{}:{}".format(key, json.dumps(value))), as does
+ * comfy-image-saver.
  */
-const NO_SPACE_PREFIXES = new Set(['workflow', 'prompt']);
+const SPACED_PREFIXES: ReadonlySet<string> = new Set(['Workflow', 'Prompt']);
 
 /**
  * Encode ASCII tag data with optional prefix
@@ -266,7 +269,7 @@ const NO_SPACE_PREFIXES = new Set(['workflow', 'prompt']);
  * @returns Null-terminated ASCII bytes
  */
 function encodeAsciiTag(text: string, prefix?: string): Uint8Array {
-  const separator = prefix && NO_SPACE_PREFIXES.has(prefix) ? ':' : ': ';
+  const separator = prefix && SPACED_PREFIXES.has(prefix) ? ': ' : ':';
   const fullText = prefix ? `${prefix}${separator}${text}` : text;
   const textBytes = new TextEncoder().encode(fullText);
   const result = new Uint8Array(textBytes.length + 1);
