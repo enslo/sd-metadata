@@ -215,9 +215,10 @@ function readExif(data: Uint8Array): Entries {
     if (tag > 0x010d && tag < 0x0111) {
       const text = decodeAscii(tagData);
       if (text) {
-        // The space after the colon is optional, but a bare colon only counts
-        // in front of JSON so values like "http://..." keep their text.
-        const prefixMatch = text.match(/^([A-Za-z]+):(?:\s|(?=\{))/);
+        // Only a label in front of JSON counts (the space is optional), so
+        // text such as a NovelAI V3 prompt "artist: wlop, 1girl" or
+        // "http://..." keeps its text.
+        const prefixMatch = text.match(/^([A-Za-z]+): ?(?=\{)/);
         if (prefixMatch) {
           // The label group matched at least one letter
           entries[prefixMatch[1]!] = text.slice(prefixMatch[0].length);
@@ -288,7 +289,8 @@ function tryUtf8(data: Uint8Array): string | null {
 
 function decodeAscii(data: Uint8Array): string | null {
   const nullIdx = data.indexOf(0);
-  return str(data, 0, nullIdx < 0 ? data.length : nullIdx).trim() || null;
+  // Whitespace is kept, as core keeps it; only an empty value is absent
+  return str(data, 0, nullIdx < 0 ? data.length : nullIdx) || null;
 }
 
 /**
