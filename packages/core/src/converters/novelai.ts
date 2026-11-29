@@ -208,11 +208,12 @@ const stripNulPrefix = (text: string): string =>
 /**
  * Extract Description text from the UserComment JSON or the ImageDescription
  *
- * The JSON keeps the Description exactly, an empty one included, while the
- * reader trims an ImageDescription, drops an empty one and may take a
- * leading "word: " for a label. The JSON is therefore used whenever it can
- * be trusted (see {@link isTrustedComment}); otherwise the ImageDescription
- * is preferred, as it stays intact where the JSON may be misread.
+ * The JSON is NovelAI's full record, while the ImageDescription is a copy in
+ * a general-purpose tag that other programs may rewrite (a photo manager's
+ * caption, say). The JSON is therefore used whenever it can be trusted (see
+ * {@link isTrustedComment}); otherwise the ImageDescription is preferred, as
+ * it stays intact where the JSON may be misread. An empty value counts as a
+ * value either way.
  *
  * @param descriptionSeg - ImageDescription segment, if any
  * @param jsonDescription - Description from the UserComment JSON, if any
@@ -226,8 +227,10 @@ function extractDescriptionText(
   if (trustJson && jsonDescription !== undefined) {
     return stripNulPrefix(jsonDescription);
   }
-  if (descriptionSeg?.data) {
+  if (descriptionSeg) {
     return stripNulPrefix(descriptionSeg.data);
   }
-  return jsonDescription ? stripNulPrefix(jsonDescription) : undefined;
+  return jsonDescription === undefined
+    ? undefined
+    : stripNulPrefix(jsonDescription);
 }

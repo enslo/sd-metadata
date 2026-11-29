@@ -209,11 +209,7 @@ describe('NovelAI converter - missing segments', () => {
 });
 
 describe('NovelAI converter - Description source', () => {
-  /**
-   * Segments with a Description as the reader returns it: the
-   * ImageDescription trimmed (and split at a label-like start), the JSON
-   * exact
-   */
+  /** Segments with the given ImageDescription and JSON Description */
   const segments = (
     imageDescription: MetadataSegment | undefined,
     jsonDescription: string,
@@ -237,10 +233,11 @@ describe('NovelAI converter - Description source', () => {
     data,
   });
 
-  it('should keep whitespace the ImageDescription lost', () => {
+  it('should take a trusted JSON over a rewritten ImageDescription', () => {
+    // Another program may put a caption into ImageDescription
     const chunks = convertNovelaiSegmentsToPng(
       segments(
-        imageDescription('\x00\x00\x00\x001girl, #テスト'),
+        imageDescription('A caption'),
         '\x00\x00\x00\x001girl, #テスト\n',
         'utf8',
       ),
@@ -249,33 +246,18 @@ describe('NovelAI converter - Description source', () => {
     expect(description(chunks)).toBe('1girl, #テスト\n');
   });
 
-  it('should keep an empty Description whose ImageDescription was dropped', () => {
-    // NovelAI writes an empty ImageDescription ("\0"), which the reader drops
-    const chunks = convertNovelaiSegmentsToPng(segments(undefined, ''));
-
-    expect(description(chunks)).toBe('');
-  });
-
-  it('should keep a label-like start the reader split off', () => {
-    const chunks = convertNovelaiSegmentsToPng(
-      segments(
-        {
-          source: { type: 'exifImageDescription', prefix: 'artist' },
-          data: 'wlop, 1girl',
-        },
-        'artist: wlop, 1girl',
-      ),
-    );
-
-    expect(description(chunks)).toBe('artist: wlop, 1girl');
-  });
-
   it('should trust a plain ASCII JSON without the utf8 mark', () => {
     const chunks = convertNovelaiSegmentsToPng(
-      segments(imageDescription('1girl'), ' 1girl'),
+      segments(imageDescription('A caption'), ' 1girl'),
     );
 
     expect(description(chunks)).toBe(' 1girl');
+  });
+
+  it('should keep an empty Description from the JSON alone', () => {
+    const chunks = convertNovelaiSegmentsToPng(segments(undefined, ''));
+
+    expect(description(chunks)).toBe('');
   });
 
   it('should prefer the ImageDescription over JSON beyond ASCII without the utf8 mark', () => {
@@ -289,5 +271,13 @@ describe('NovelAI converter - Description source', () => {
     );
 
     expect(description(chunks)).toBe('#テスト');
+  });
+
+  it('should keep an empty ImageDescription over JSON beyond ASCII without the utf8 mark', () => {
+    const chunks = convertNovelaiSegmentsToPng(
+      segments(imageDescription(''), 'ãƒ†'),
+    );
+
+    expect(description(chunks)).toBe('');
   });
 });
