@@ -186,13 +186,17 @@ const SIGNATURE_LABEL = /^(Signature): ?(?=[A-Za-z0-9+/]+={0,2}$)/;
  * The exception is xAI's "Signature: <base64>", whose payload is base64
  * only.
  *
+ * The prefix keeps the separator as written ("Workflow: ", "workflow:"), so
+ * that writing it back gives the same bytes; `segmentLabel()` gives the
+ * label alone.
+ *
  * @param text - Decoded tag value
  * @returns Prefix (absent when the value carries no label) and the payload
  */
 function splitPrefixedText(text: string): { prefix?: string; body: string } {
   const match = text.match(JSON_LABEL) ?? text.match(SIGNATURE_LABEL);
   if (!match) return { body: text };
-  return { prefix: match[1], body: text.slice(match[0].length) };
+  return { prefix: match[0], body: text.slice(match[0].length) };
 }
 
 /**

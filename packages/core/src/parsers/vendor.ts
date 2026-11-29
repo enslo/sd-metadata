@@ -15,6 +15,7 @@
 
 import type { MetadataSegment, RawMetadata } from '../types';
 import type { ImageFormat } from '../utils/binary';
+import { segmentLabel } from '../utils/label';
 import { detectAigcVendor } from './aigc';
 import { declaresAiDigitalSourceType, detectC2paVendor } from './c2pa';
 import type { VendorDeclaration } from './types';
@@ -104,7 +105,7 @@ function detectSignatureVendor(
   const signed = segments.some(
     ({ source, data }) =>
       source.type === 'exifImageDescription' &&
-      source.prefix === 'Signature' &&
+      segmentLabel(source) === 'Signature' &&
       isXaiSignature(data),
   );
   return signed ? { vendor: 'xai', source: 'signature' } : null;

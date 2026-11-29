@@ -6,6 +6,7 @@ import type {
 } from '../types';
 import type { EntryRecord } from './entries';
 import { parseJson } from './json';
+import { segmentLabel } from './label';
 import { extractXmpEntries, isXmpKeyword } from './xmp';
 
 /**
@@ -53,10 +54,10 @@ export function pngRawToRecord(raw: {
  * Maps segment sources to conventional keywords:
  * - jpegCom → 'Comment'
  * - exifUserComment → 'UserComment' (or expand if NovelAI WebP format)
- * - exifImageDescription → prefix or 'ImageDescription'
- * - exifMake → prefix or 'Make'
- * - exifModel → prefix or 'Model'
- * - exifDocumentName, exifSoftware → prefix, or left out without one:
+ * - exifImageDescription → label or 'ImageDescription'
+ * - exifMake → label or 'Make'
+ * - exifModel → label or 'Model'
+ * - exifDocumentName, exifSoftware → label, or left out without one:
  *   unlabelled, they name the file or the program that saved it, kept only
  *   so a file is written back in its own layout, and a photo editor's
  *   Software tag must not take part in detection
@@ -150,14 +151,14 @@ function sourceToKeyword(source: MetadataSegmentSource): string | undefined {
     case 'exifUserComment':
       return 'UserComment';
     case 'exifImageDescription':
-      return source.prefix ?? 'ImageDescription';
+      return segmentLabel(source) ?? 'ImageDescription';
     case 'exifMake':
-      return source.prefix ?? 'Make';
+      return segmentLabel(source) ?? 'Make';
     case 'exifModel':
-      return source.prefix ?? 'Model';
+      return segmentLabel(source) ?? 'Model';
     case 'exifDocumentName':
     case 'exifSoftware':
-      return source.prefix;
+      return segmentLabel(source);
     case 'xmpPacket':
       return 'XML:com.adobe.xmp';
   }

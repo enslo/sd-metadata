@@ -116,9 +116,9 @@ function asciiPrefixed(bytes: Uint8Array | number[]): Uint8Array {
 /**
  * Build a little-endian TIFF holding a single ASCII tag with the exact text
  *
- * buildExifTiffData writes ": " between a prefix and its payload, except for
- * the "workflow"/"prompt" labels (Save Animated WEBP's own "key:value", no
- * space), so this helper is needed to construct any OTHER separator by hand.
+ * buildExifTiffData writes a prefix with its separator, so this helper is
+ * needed to build a value that did not come from a prefix (plain text, or a
+ * label the reader must not split off).
  */
 function buildAsciiTagTiff(tag: number, text: string): Uint8Array {
   const textBytes = new TextEncoder().encode(`${text}\0`);
@@ -384,7 +384,9 @@ describe('Exif Utils - Decoding', () => {
 
       expect(segment?.source.type).toBe('exifImageDescription');
       if (segment?.source.type === 'exifImageDescription') {
-        expect(segment.source.prefix).toBe('Workflow');
+        // The bare label was written with a space after the colon, and the
+        // reader keeps the separator
+        expect(segment.source.prefix).toBe('Workflow: ');
       }
       expect(segment?.data).toBe('{"test": true}');
     });
@@ -398,7 +400,7 @@ describe('Exif Utils - Decoding', () => {
       expect(result).toHaveLength(1);
       expect(result.at(0)?.source).toEqual({
         type: 'exifMake',
-        prefix: 'workflow',
+        prefix: 'workflow:',
       });
       expect(result.at(0)?.data).toBe('{"nodes": []}');
     });
@@ -455,7 +457,7 @@ describe('Exif Utils - Decoding', () => {
         const tiffData = buildAsciiTagTiff(tag, 'notes:{"text": "hi"}');
 
         expect(parseExifMetadataSegments(tiffData)).toEqual([
-          { source: { type, prefix: 'notes' }, data: '{"text": "hi"}' },
+          { source: { type, prefix: 'notes:' }, data: '{"text": "hi"}' },
         ]);
       }
     });
@@ -565,7 +567,7 @@ describe('Exif Utils - Decoding', () => {
 
       expect(result.at(0)?.source).toEqual({
         type: 'exifImageDescription',
-        prefix: 'Workflow',
+        prefix: 'Workflow: ',
       });
       expect(result.at(0)?.data).toBe('{"nodes": []}');
     });
@@ -582,7 +584,7 @@ describe('Exif Utils - Decoding', () => {
 
       expect(result.at(0)?.source).toEqual({
         type: 'exifImageDescription',
-        prefix: 'Signature',
+        prefix: 'Signature: ',
       });
       expect(result.at(0)?.data).toBe(signature);
     });
@@ -771,7 +773,34 @@ describe('Exif Utils - Encoding', () => {
       expect(result.length).toBeGreaterThan(0);
     });
 
-    it('should write workflow/prompt prefixes without a space, matching Save Animated WEBP exactly', () => {
+    it('should write a prefix that ends with its separator as it is', () => {
+      // save-image-extended puts a space after "Workflow", Save Image
+      // (LoraManager) does not; both come back as written
+      const segments: MetadataSegment[] = [
+        {
+          source: { type: 'exifImageDescription', prefix: 'Workflow:' },
+          data: '{"nodes": []}',
+        },
+        {
+          source: { type: 'exifMake', prefix: 'Prompt: ' },
+          data: '{"1": {}}',
+        },
+        {
+          source: { type: 'exifModel', prefix: 'notes: ' },
+          data: '{"a": 1}',
+        },
+      ];
+
+      const result = buildExifTiffData(segments);
+
+      expect(readAsciiTagRaw(result, IMAGE_DESCRIPTION_TAG)).toBe(
+        'Workflow:{"nodes": []}',
+      );
+      expect(readAsciiTagRaw(result, MAKE_TAG)).toBe('Prompt: {"1": {}}');
+      expect(readAsciiTagRaw(result, MODEL_TAG)).toBe('notes: {"a": 1}');
+    });
+
+    it('should write bare workflow/prompt labels without a space, matching Save Animated WEBP exactly', () => {
       const segments: MetadataSegment[] = [
         {
           source: { type: 'exifMake', prefix: 'workflow' },
@@ -786,7 +815,7 @@ describe('Exif Utils - Encoding', () => {
       expect(readAsciiTagRaw(result, MODEL_TAG)).toBe('prompt:{"1": {}}');
     });
 
-    it("should keep a space after save-image-extended's Workflow and Prompt", () => {
+    it("should write save-image-extended's bare Workflow and Prompt labels with a space", () => {
       const segments: MetadataSegment[] = [
         {
           source: { type: 'exifImageDescription', prefix: 'Workflow' },
@@ -803,7 +832,7 @@ describe('Exif Utils - Encoding', () => {
       expect(readAsciiTagRaw(result, MAKE_TAG)).toBe('Prompt: {"1": {}}');
     });
 
-    it('should write every other prefix without a space, as Save Animated WEBP does', () => {
+    it('should write every other bare label without a space, as Save Animated WEBP does', () => {
       // Its extra_pnginfo keys count down from Make: "key:{...}" for each
       const segments: MetadataSegment[] = [
         {
@@ -952,11 +981,11 @@ describe('Exif Utils - Round-trip', () => {
     // save-image-extended, so the labels are what keeps the two apart.
     const segments: MetadataSegment[] = [
       {
-        source: { type: 'exifMake', prefix: 'workflow' },
+        source: { type: 'exifMake', prefix: 'workflow:' },
         data: '{"nodes": []}',
       },
       {
-        source: { type: 'exifModel', prefix: 'prompt' },
+        source: { type: 'exifModel', prefix: 'prompt:' },
         data: '{"1": {"class_type": "KSampler"}}',
       },
     ];
@@ -970,11 +999,11 @@ describe('Exif Utils - Round-trip', () => {
   it('should preserve labels on DocumentName and Software through encode-decode cycle', () => {
     const segments: MetadataSegment[] = [
       {
-        source: { type: 'exifDocumentName', prefix: 'notes' },
+        source: { type: 'exifDocumentName', prefix: 'notes:' },
         data: '{"text": "hi"}',
       },
       {
-        source: { type: 'exifSoftware', prefix: 'Extra' },
+        source: { type: 'exifSoftware', prefix: 'Extra:' },
         data: '{"a": 1}',
       },
     ];
@@ -1022,23 +1051,20 @@ describe('Exif Utils - Round-trip', () => {
   });
 
   it('should preserve prefix through encode-decode cycle', () => {
-    const segments: MetadataSegment[] = [
-      {
-        source: { type: 'exifImageDescription', prefix: 'Workflow' },
-        data: '{"test": true}',
-      },
-    ];
+    // The same label with and without a space after the colon
+    for (const prefix of ['Workflow: ', 'Workflow:']) {
+      const segments: MetadataSegment[] = [
+        {
+          source: { type: 'exifImageDescription', prefix },
+          data: '{"test": true}',
+        },
+      ];
 
-    const encoded = buildExifTiffData(segments);
-    const decoded = parseExifMetadataSegments(encoded);
+      const encoded = buildExifTiffData(segments);
+      const decoded = parseExifMetadataSegments(encoded);
 
-    expect(decoded).toHaveLength(1);
-    const segment = decoded.at(0);
-
-    if (segment?.source.type === 'exifImageDescription') {
-      expect(segment.source.prefix).toBe('Workflow');
+      expect(decoded).toEqual(segments);
     }
-    expect(segment?.data).toBe('{"test": true}');
   });
 
   it('should preserve multiple segments through encode-decode cycle', () => {

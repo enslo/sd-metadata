@@ -11,6 +11,7 @@
  */
 
 import type { MetadataSegment, PngTextChunk } from '../types';
+import { segmentLabel } from '../utils/label';
 import { convertKvSegmentsToPng } from './base-json';
 import { createEncodedChunk } from './chunk-encoding';
 import { findSegment } from './utils';
@@ -44,13 +45,13 @@ export function convertComfyUIPngToSegments(
   const segments: MetadataSegment[] = [];
   if (workflow) {
     segments.push({
-      source: { type: 'exifMake', prefix: 'workflow' },
+      source: { type: 'exifMake', prefix: 'workflow:' },
       data: workflow.text,
     });
   }
   if (prompt) {
     segments.push({
-      source: { type: 'exifModel', prefix: 'prompt' },
+      source: { type: 'exifModel', prefix: 'prompt:' },
       data: prompt.text,
     });
   }
@@ -95,9 +96,7 @@ const tryParseExtendedFormat = (
     findSegment(segments, 'exifSoftware'),
   ].filter((s) => s !== undefined);
   const byLabel = (keyword: string): string | undefined =>
-    tagged.find(
-      (s) => 'prefix' in s.source && s.source.prefix?.toLowerCase() === keyword,
-    )?.data;
+    tagged.find((s) => segmentLabel(s.source)?.toLowerCase() === keyword)?.data;
   const prompt = byLabel('prompt');
   const workflow = byLabel('workflow');
 

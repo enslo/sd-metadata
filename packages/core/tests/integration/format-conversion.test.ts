@@ -55,6 +55,9 @@ describe('Format conversion accuracy', () => {
           parseResult.metadata.software,
           'png',
         );
+
+        // Written back to its own format, the raw metadata is as it was read
+        expectRawEqual(convertedRead.raw, parseResult.raw);
       });
     }
   });
@@ -84,6 +87,14 @@ describe('Format conversion accuracy', () => {
           parseResult.metadata.software,
           'jpeg',
         );
+
+        // Written back to its own format, the raw metadata is as it was
+        // read. NovelAI lists its IFD0 tags in an order of its own
+        if (filename.startsWith('novelai')) {
+          expectNovelAIRawEqual(convertedRead.raw, parseResult.raw);
+        } else {
+          expectRawEqual(convertedRead.raw, parseResult.raw);
+        }
       });
     }
   });
@@ -113,6 +124,14 @@ describe('Format conversion accuracy', () => {
           parseResult.metadata.software,
           'webp',
         );
+
+        // Written back to its own format, the raw metadata is as it was
+        // read. NovelAI lists its IFD0 tags in an order of its own
+        if (filename.startsWith('novelai')) {
+          expectNovelAIRawEqual(convertedRead.raw, parseResult.raw);
+        } else {
+          expectRawEqual(convertedRead.raw, parseResult.raw);
+        }
       });
     }
   });
@@ -823,14 +842,14 @@ describe('Save Animated WEBP with more extra_pnginfo keys', () => {
   it('should read a third key from DocumentName under its label', () => {
     const { parsed, workflow, prompt } = sample();
     const segments: MetadataSegment[] = [
-      { source: { type: 'exifMake', prefix: 'workflow' }, data: workflow },
-      { source: { type: 'exifModel', prefix: 'prompt' }, data: prompt },
+      { source: { type: 'exifMake', prefix: 'workflow:' }, data: workflow },
+      { source: { type: 'exifModel', prefix: 'prompt:' }, data: prompt },
       {
-        source: { type: 'exifImageDescription', prefix: 'notes' },
+        source: { type: 'exifImageDescription', prefix: 'notes:' },
         data: '{"a": 1}',
       },
       {
-        source: { type: 'exifDocumentName', prefix: 'extra' },
+        source: { type: 'exifDocumentName', prefix: 'extra:' },
         data: '{"b": 2}',
       },
     ];
@@ -849,16 +868,16 @@ describe('Save Animated WEBP with more extra_pnginfo keys', () => {
   it('should find the workflow when DocumentName holds it', () => {
     const { workflow, prompt } = sample();
     const result = webpWith([
-      { source: { type: 'exifMake', prefix: 'first' }, data: '{"a": 1}' },
+      { source: { type: 'exifMake', prefix: 'first:' }, data: '{"a": 1}' },
       {
-        source: { type: 'exifImageDescription', prefix: 'second' },
+        source: { type: 'exifImageDescription', prefix: 'second:' },
         data: '{"b": 2}',
       },
       {
-        source: { type: 'exifDocumentName', prefix: 'workflow' },
+        source: { type: 'exifDocumentName', prefix: 'workflow:' },
         data: workflow,
       },
-      { source: { type: 'exifModel', prefix: 'prompt' }, data: prompt },
+      { source: { type: 'exifModel', prefix: 'prompt:' }, data: prompt },
     ]);
     expect(result.status).toBe('success');
     if (result.status !== 'success') return;

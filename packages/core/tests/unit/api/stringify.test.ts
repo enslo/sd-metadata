@@ -591,7 +591,7 @@ describe('formatRaw - Unit Tests', () => {
           { source: { type: 'exifSoftware' }, data: 'GIMP 3.0.6' },
           { source: { type: 'exifDocumentName' }, data: 'image.jpg' },
           {
-            source: { type: 'exifDocumentName', prefix: 'notes' },
+            source: { type: 'exifDocumentName', prefix: 'notes:' },
             data: '{"text": "hi"}',
           },
           { source: { type: 'jpegCom' }, data: 'GIMPで再保存しただけ' },

@@ -30,12 +30,12 @@ describe('A1111 converter', () => {
       ]);
     });
 
-    it('should write a workflow chunk as ImageDescription "Workflow", as Save Image (LoraManager) does', () => {
+    it('should write a workflow chunk as ImageDescription "Workflow:", as Save Image (LoraManager) does', () => {
       expect(
         convertA1111PngToSegments([PARAMETERS_CHUNK, WORKFLOW_CHUNK]),
       ).toEqual([
         {
-          source: { type: 'exifImageDescription', prefix: 'Workflow' },
+          source: { type: 'exifImageDescription', prefix: 'Workflow:' },
           data: WORKFLOW,
         },
         { source: { type: 'exifUserComment' }, data: PARAMETERS },
@@ -55,7 +55,7 @@ describe('A1111 converter', () => {
     it('should write a value labelled Workflow to the workflow chunk', () => {
       const segments: MetadataSegment[] = [
         {
-          source: { type: 'exifImageDescription', prefix: 'Workflow' },
+          source: { type: 'exifImageDescription', prefix: 'Workflow:' },
           data: WORKFLOW,
         },
         { source: { type: 'exifUserComment' }, data: PARAMETERS },
@@ -79,7 +79,7 @@ describe('A1111 converter', () => {
     it('should leave a value with another label out', () => {
       const segments: MetadataSegment[] = [
         {
-          source: { type: 'exifImageDescription', prefix: 'Prompt' },
+          source: { type: 'exifImageDescription', prefix: 'Prompt: ' },
           data: '{"1": {}}',
         },
         { source: { type: 'exifUserComment' }, data: PARAMETERS },
