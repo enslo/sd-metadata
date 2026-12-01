@@ -60,8 +60,8 @@
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@types/node": "catalog:",
-    "@vitest/coverage-v8": "^5.1.0",
-    "sharp": "^0.35.5",
+    "@vitest/coverage-v8": "^5.1.2",
+    "sharp": "^0.35.6",
     "tsdown": "catalog:",
     "tsx": "^4.23.15",
     "typescript": "catalog:",
