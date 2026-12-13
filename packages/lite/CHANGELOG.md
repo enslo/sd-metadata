@@ -5,6 +5,21 @@ All notable changes to `@enslo/sd-metadata-lite` will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.1] - 2026-12-13
+
+Text Kept as Written
+
+### Fixed
+
+- **ImageDescription read as written** (#361): a NovelAI V3 prompt such as
+  `artist: wlop, 1girl` is no longer cut at its colon, and leading or
+  trailing whitespace is kept, as in core.
+
+### Maintenance
+
+- IIFE bundle size: 6,177 → 6,165 bytes (#361)
+- Update development dependencies
+
 ## [1.7.0] - 2026-11-28
 
 A Kilobyte Lighter
