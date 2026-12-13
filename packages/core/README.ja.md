@@ -20,7 +20,7 @@ AI生成画像に埋め込まれたメタデータを読み書きするための
 - **ゼロ依存**: Node.jsとブラウザで外部依存なしで動作
 - **フォーマット変換**: PNG、JPEG、WebP間でメタデータをシームレスに変換
 - **メタデータ保持**: フォーマット変換時に元のメタデータ構造を保持（例：PNG → JPEG → PNG で全データを維持）
-- **AI生成元の検出**: 商用AIサービス（OpenAI、Google、xAI、Meta）が自社製と宣言した画像・動画を、C2PA、XMP、署名のマーカーから識別 — 検出のみ、署名検証なし
+- **AI生成元の検出**: 商用AIサービス（OpenAI、Google、xAI、Meta、Kuaishou、ByteDance、Tencent）が自社製と宣言した画像・動画を、C2PA、XMP、中国の AIGC ラベル、署名のマーカーから識別 — 検出のみ、署名検証なし
 - **メタデータの削除**: `strip()` が、既知かどうかを問わずすべてのメタデータブロックと、ピクセル内の stealth データを削除
 
 ## インストール
@@ -49,7 +49,7 @@ Node.js、ブラウザ、ユーザースクリプトでの利用方法は[使い
 
 | ツール | PNG | JPEG | WebP |
 | ------ | :---: | :----: | :----: |
-| [NovelAI](https://novelai.net/) * | ✅ | 🔄️ | ✅ |
+| [NovelAI](https://novelai.net/) | ✅ | 🔄️ | ✅ |
 | [ComfyUI](https://github.com/comfyanonymous/ComfyUI) * | ✅ | 🔄️ | ✅ |
 | [Stable Diffusion WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui) | ✅ | ✅ | ✅ |
 | [Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge) | ✅ | ✅ | ✅ |
@@ -106,15 +106,15 @@ Node.js、ブラウザ、ユーザースクリプトでの利用方法は[使い
 
 一部のツールはフォーマット変換時に特定の動作をします：
 
-- **ComfyUI JPEG/WebP**: 読み込みは複数のノードフォーマット（例：ビルトインの `Save Animated WEBP`、`save-image-extended`）に対応しています。書き込みは常にビルトインの `Save Animated WEBP` ノードの `Make`/`Model` EXIFタグをバイト単位で再現します — ComfyUI自身がWebPのドラッグ＆ドロップで読み取るレイアウトです。`prompt`/`workflow` 以外のPNGチャンク（サードパーティ製保存ノードによる `parameters` など）は破棄します。
-- **NovelAI WebP**: Descriptionフィールドの破損したUTF-8を自動修正します。WebP → PNG → WebP のラウンドトリップは有効で読み取り可能なメタデータを生成しますが、軽微なテキスト修正が含まれます。
+- **ComfyUI JPEG/WebP**: 読み込みは複数のノードフォーマット（例：ビルトインの `Save Animated WEBP`、`save-image-extended`）に対応しており、同じフォーマットに書き戻すと各ノード独自のタグのまま残ります。PNG からの変換では、常にビルトインの `Save Animated WEBP` ノードの `Make`/`Model` EXIFタグをバイト単位で再現します — ComfyUI自身がWebPのドラッグ＆ドロップで読み取るレイアウトです。`prompt`/`workflow` 以外のPNGチャンク（サードパーティ製保存ノードによる `parameters` など）は破棄します。ノードグラフを書かずに A1111 形式のテキストを書く保存ノード（Save Image (LoraManager)、comfy-image-saver）は、`nodes` が空の `comfyui` として報告され、テキストはそのまま、ワークフローは ImageDescription の `Workflow:` として保持されます。
 - **SwarmUI PNG→JPEG/WebP**: ネイティブのSwarmUI JPEG/WebPファイルにはノード情報が含まれません。PNGから変換する際、このライブラリは完全なメタデータ保持のためにComfyUIワークフローを `Make` フィールドに保存します（拡張対応）。
 
 ## 使い方
 
 > [!NOTE]
-> 例は全てESM構文を使用しています。CommonJSユーザーは `import` を `require` に
-> 置き換えてください：`const { parse } = require('@enslo/sd-metadata');`
+> 例は全てESM構文を使用しています。CommonJS では、ES モジュールを `require()`
+> で読み込める Node.js 20.19 以降・22.12 以降なら `require` に置き換えて使えます：
+> `const { parse } = require('@enslo/sd-metadata');`
 
 ### Node.jsでの使用
 
@@ -169,7 +169,7 @@ fileInput.addEventListener('change', async (e) => {
 // ==UserScript==
 // @name        My Script
 // @namespace   https://example.com
-// @require     https://cdn.jsdelivr.net/npm/@enslo/sd-metadata@4.2.0/dist/index.global.js
+// @require     https://cdn.jsdelivr.net/npm/@enslo/sd-metadata@4.3.0/dist/index.global.js
 // ==/UserScript==
 
 const response = await fetch(imageUrl);
@@ -355,7 +355,7 @@ if (result.ok) {
 <details>
 <summary>AI生成元の検出（ベンダー宣言）</summary>
 
-商用AIサービスは、生成パラメータの代わりに「この画像は自社が作った」という宣言 — 署名付きの C2PA "Content Credentials" マニフェスト、XMP パケット内の IPTC DigitalSourceType、またはベンダー独自の署名 — を埋め込みます。これらのファイルに対して `parse()` と `parseVideo()` は `{ status: 'vendor', info }` を返します：
+商用AIサービスは、生成パラメータの代わりに「この画像は自社が作った」という宣言 — 署名付きの C2PA "Content Credentials" マニフェスト、XMP パケット内の IPTC DigitalSourceType、中国の AIGC ラベル（GB 45438-2025）、またはベンダー独自の署名 — を埋め込みます。これらのファイルに対して `parse()` と `parseVideo()` は `{ status: 'vendor', info }` を返します：
 
 ```typescript
 import { originLabel, parse, productLabel, vendorLabels } from '@enslo/sd-metadata';
@@ -363,9 +363,9 @@ import { originLabel, parse, productLabel, vendorLabels } from '@enslo/sd-metada
 const result = await parse(imageData);
 
 if (result.status === 'vendor') {
-  console.log('Vendor:', vendorLabels[result.info.vendor]); // "OpenAI", "Google", "xAI", "Meta"
-  console.log('Service:', productLabel(result.info));       // "GPT Image", "Gemini", "Grok Imagine", "Muse"
-  console.log('Declared in:', result.info.source);          // 'c2pa' | 'xmp' | 'signature'
+  console.log('Vendor:', vendorLabels[result.info.vendor]); // "OpenAI", "Google", "Kuaishou", ...
+  console.log('Service:', productLabel(result.info));       // "GPT Image", "Gemini", "Kling AI", ...
+  console.log('Declared in:', result.info.source);          // 'c2pa' | 'xmp' | 'aigc' | 'signature'
   console.log('As written:', result.info.product);          // 例："ChatGPT"、または undefined
   console.log(originLabel(result));                         // "xAI Grok Imagine" — 上の2つを連結したもの
 }
@@ -377,8 +377,11 @@ if (result.status === 'vendor') {
 | Google | Gemini、Veo | C2PA | PNG、JPEG | MP4 |
 | xAI | Grok Imagine | C2PA、署名 | JPEG | MP4 |
 | Meta | Muse | XMP | JPEG、WebP | MP4 |
+| Kuaishou | Kling AI | C2PA、AIGC ラベル | PNG | — |
+| ByteDance | Dreamina | C2PA | JPEG | — |
+| Tencent | Yuanbao | AIGC ラベル | PNG | — |
 
-`productLabel()` はサービス名を返します。既知のプロダクト値（`ChatGPT`、`gpt-image` など）はそのサービス名に対応付けられ、プロダクトのない宣言はメディアごとのベンダーの主要サービス（画像：GPT Image、Gemini、Grok Imagine、Muse。動画：Sora、Veo、Grok Imagine、Muse）にフォールバックします。宣言された値そのものは `info.product` に残ります。
+`productLabel()` はサービス名を返します。既知のプロダクト値（`ChatGPT`、`gpt-image` など）はそのサービス名に対応付けられ、プロダクトのない宣言はメディアごとのベンダーの主要サービス（画像：GPT Image、Gemini、Grok Imagine、Muse、Kling AI、Dreamina、Yuanbao。動画：Sora、Veo、それ以外は画像と同じ）にフォールバックします。`Name/1.2.3` の形で宣言されたプロダクトは `Name` と表示します。宣言された値そのものは `info.product` に残ります。
 
 > **検出のみ — 証明にはなりません。** 署名は一切検証しないため、`vendor` の結果は偽造可能で、真正性の証明にはなりません。これらのマーカーはスクリーンショット・再アップロード・再エンコードで簡単に失われるため、`vendor` にならないことも「AI生成ではない」ことの証明にはなりません。
 
@@ -501,8 +504,8 @@ if (result.status === 'success') {
   - `metadata`: 統一されたメタデータオブジェクト（`GenerationMetadata`を参照）
   - `raw`: 元のフォーマット固有のデータ（chunks/segments）
   - `stealth`: メタデータがピクセルLSBから復元された場合に `true`
-- `{ status: 'vendor', info }` - 商用AIサービス（OpenAI、Google、xAI、Meta）が自社製と宣言した画像。読み取れる生成パラメータはありません
-  - `info`: `VendorInfo` — `vendor`、`product`（宣言されていれば、そのまま）、`source`（`'c2pa' | 'xmp' | 'signature'`）、`media: 'image'`。検出のみ — 何も検証しません。
+- `{ status: 'vendor', info }` - 商用AIサービス（OpenAI、Google、Kuaishou など）が自社製と宣言した画像。読み取れる生成パラメータはありません
+  - `info`: `VendorInfo` — `vendor`、`product`（宣言されていれば、そのまま）、`source`（`'c2pa' | 'xmp' | 'aigc' | 'signature'`）、`media: 'image'`。検出のみ — 何も検証しません。
 - `{ status: 'unrecognized', raw, stealth? }` - 画像にメタデータがあるが既知のAIツールからではない
   - `raw`: 変換用に保持された元のメタデータ
   - `stealth`: 生データがピクセルLSBから復元された場合に `true`
@@ -653,7 +656,7 @@ import { vendorLabels } from '@enslo/sd-metadata';
 const result = await parse(imageData);
 if (result.status === 'vendor') {
   console.log(vendorLabels[result.info.vendor]);
-  // => "OpenAI", "Google", "xAI", "Meta", "Unknown"
+  // => "OpenAI", "Google", "xAI", "Meta", "Kuaishou", "ByteDance", "Tencent", "Unknown"
 }
 ```
 

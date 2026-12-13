@@ -5,6 +5,53 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.3.0] - 2026-12-13
+
+More Vendors, Exif as Written
+
+### Added
+
+- **More AI vendors** (#352, #353): Kling AI (Kuaishou) and Dreamina
+  (ByteDance) are recognized by their C2PA, and China's AIGC label is read
+  (Tencent Yuanbao, Kling). `productLabel()` shows `Name/1.2.3` as `Name`.
+- **NovelAI's own JPEG/WebP layout** (#360): a NovelAI PNG converted to
+  JPEG/WebP gets its Exif as NovelAI writes it, Title and Source included.
+- **Save Image (LoraManager)** (#364): its workflow survives PNG ↔ JPEG/WebP,
+  and its LoRAs are listed from the `Hashes` JSON (name and hash).
+- **ComfyUI saves with A1111-style text** (#367): Save Image (LoraManager)
+  and comfy-image-saver files whose text names ComfyUI are reported as
+  `comfyui` with an empty `nodes`, no longer as `sd-webui`.
+
+### Potentially Breaking Changes
+
+- **New union members** (#352, #353, #360): `Vendor` adds `'kuaishou'`,
+  `'bytedance'` and `'tencent'`, `VendorSource` adds `'aigc'`, and
+  `MetadataSegmentSource` adds `exifDocumentName` and `exifSoftware`.
+  TypeScript users with an exhaustive `switch` or `Record` need to handle them.
+
+### Fixed
+
+- **Exif text as written** (#361, #362, #366): IFD0 tags keep their
+  whitespace, a NovelAI V3 prompt like `artist: wlop, 1girl` is no longer
+  taken for a label, and labels keep their separator in `prefix`
+  (`"workflow:"`, `"Workflow: "`) and when written back.
+- **NovelAI UserComment** (#360): its UTF-8 is no longer misread in `raw`.
+- **`require()`** (#376): CommonJS code can load the package on Node.js
+  20.19+ and 22.12+, as the README says; `exports` listed only `import`.
+
+### Demo Site
+
+- The raw view names DocumentName and Software; the AIGC label is shown as
+  a source (#353, #360).
+
+### Maintenance
+
+- **Smaller app bundles** (#347, #350): importing only `parse()` bundles 8%
+  less code, `embed()` 42% and `stringify()` 53% less. The ESM build ships
+  one file per module (213 files instead of 19); `dist/index.global.js` is
+  unchanged in place.
+- Update development dependencies
+
 ## [4.2.0] - 2026-11-22
 
 Strip It All, WebP Built In

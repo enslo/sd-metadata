@@ -20,7 +20,7 @@ A TypeScript library to read and write metadata embedded in AI-generated images.
 - **Zero Dependencies**: Works in Node.js and browsers without any external dependencies
 - **Format Conversion**: Seamlessly convert metadata between PNG, JPEG, and WebP
 - **Metadata Preservation**: Preserves original metadata structure when converting formats (e.g., PNG → JPEG → PNG maintains all original data)
-- **AI Provenance Detection**: identifies images and videos that commercial AI services (OpenAI, Google, xAI, Meta) declared as their own, through C2PA, XMP or signature markers — detection only, no signature verification
+- **AI Provenance Detection**: identifies images and videos that commercial AI services (OpenAI, Google, xAI, Meta, Kuaishou, ByteDance, Tencent) declared as their own, through C2PA, XMP, China's AIGC label or signature markers — detection only, no signature verification
 - **Metadata Removal**: `strip()` removes every metadata block, known or not, and the stealth data in the pixels
 
 ## Installation
@@ -49,7 +49,7 @@ See [Usage](#usage) for Node.js, browser, and userscript entry points, and [Adva
 
 | Tool | PNG | JPEG | WebP |
 | ------ | :---: | :----: | :----: |
-| [NovelAI](https://novelai.net/) * | ✅ | 🔄️ | ✅ |
+| [NovelAI](https://novelai.net/) | ✅ | 🔄️ | ✅ |
 | [ComfyUI](https://github.com/comfyanonymous/ComfyUI) * | ✅ | 🔄️ | ✅ |
 | [Stable Diffusion WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui) | ✅ | ✅ | ✅ |
 | [Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge) | ✅ | ✅ | ✅ |
@@ -106,15 +106,15 @@ Videos are read-only: `write()` and `embed()` take images. See [Video Files](#vi
 
 Some tools have specific behaviors when converting between formats:
 
-- **ComfyUI JPEG/WebP**: Reading supports multiple node formats (e.g., the built-in `Save Animated WEBP` and `save-image-extended`). Writing always matches the built-in `Save Animated WEBP` node's `Make`/`Model` EXIF tags byte-for-byte — the layout ComfyUI itself reads natively for WebP drag-and-drop — dropping any PNG chunk other than `prompt`/`workflow` (e.g. `parameters` from third-party save nodes).
-- **NovelAI WebP**: Automatically corrects corrupted UTF-8 in the Description field. WebP → PNG → WebP round-trip produces valid, readable metadata but with minor text corrections.
+- **ComfyUI JPEG/WebP**: Reading supports multiple node formats (e.g., the built-in `Save Animated WEBP` and `save-image-extended`), and writing back to the same format keeps each node's own tags. Converting from PNG always writes the built-in `Save Animated WEBP` node's `Make`/`Model` EXIF tags byte-for-byte — the layout ComfyUI itself reads natively for WebP drag-and-drop — dropping any PNG chunk other than `prompt`/`workflow` (e.g. `parameters` from third-party save nodes). Save nodes that write A1111-style text and no prompt graph (Save Image (LoraManager), comfy-image-saver) are reported as `comfyui` with an empty `nodes`; their text is kept, with the workflow as ImageDescription `Workflow:`.
 - **SwarmUI PNG→JPEG/WebP**: Native SwarmUI JPEG/WebP files do not include node information. When converting from PNG, this library preserves the ComfyUI workflow in the `Make` field for complete metadata retention (extended support).
 
 ## Usage
 
 > [!NOTE]
-> All examples use ESM syntax. CommonJS users can replace `import` with
-> `require`: `const { parse } = require('@enslo/sd-metadata');`
+> All examples use ESM syntax. CommonJS code can use `require` instead on
+> Node.js 20.19+ or 22.12+, which load ES modules through `require()`:
+> `const { parse } = require('@enslo/sd-metadata');`
 
 ### Node.js Usage
 
@@ -169,7 +169,7 @@ For userscripts (Tampermonkey, Violentmonkey, etc.), load the IIFE build via `@r
 // ==UserScript==
 // @name        My Script
 // @namespace   https://example.com
-// @require     https://cdn.jsdelivr.net/npm/@enslo/sd-metadata@4.2.0/dist/index.global.js
+// @require     https://cdn.jsdelivr.net/npm/@enslo/sd-metadata@4.3.0/dist/index.global.js
 // ==/UserScript==
 
 const response = await fetch(imageUrl);
@@ -355,7 +355,7 @@ if (result.ok) {
 <details>
 <summary>AI Provenance Detection (Vendor Declarations)</summary>
 
-Commercial AI services embed a declaration that they made the image — a signed C2PA "Content Credentials" manifest, an IPTC DigitalSourceType in an XMP packet, or a vendor's own signature — instead of generation parameters. `parse()` and `parseVideo()` return `{ status: 'vendor', info }` for these files:
+Commercial AI services embed a declaration that they made the image — a signed C2PA "Content Credentials" manifest, an IPTC DigitalSourceType in an XMP packet, China's AIGC label (GB 45438-2025), or a vendor's own signature — instead of generation parameters. `parse()` and `parseVideo()` return `{ status: 'vendor', info }` for these files:
 
 ```typescript
 import { originLabel, parse, productLabel, vendorLabels } from '@enslo/sd-metadata';
@@ -363,9 +363,9 @@ import { originLabel, parse, productLabel, vendorLabels } from '@enslo/sd-metada
 const result = await parse(imageData);
 
 if (result.status === 'vendor') {
-  console.log('Vendor:', vendorLabels[result.info.vendor]); // "OpenAI", "Google", "xAI", "Meta"
-  console.log('Service:', productLabel(result.info));       // "GPT Image", "Gemini", "Grok Imagine", "Muse"
-  console.log('Declared in:', result.info.source);          // 'c2pa' | 'xmp' | 'signature'
+  console.log('Vendor:', vendorLabels[result.info.vendor]); // "OpenAI", "Google", "Kuaishou", ...
+  console.log('Service:', productLabel(result.info));       // "GPT Image", "Gemini", "Kling AI", ...
+  console.log('Declared in:', result.info.source);          // 'c2pa' | 'xmp' | 'aigc' | 'signature'
   console.log('As written:', result.info.product);          // e.g. "ChatGPT", or undefined
   console.log(originLabel(result));                         // "xAI Grok Imagine" — the two joined
 }
@@ -377,8 +377,11 @@ if (result.status === 'vendor') {
 | Google | Gemini, Veo | C2PA | PNG, JPEG | MP4 |
 | xAI | Grok Imagine | C2PA, signature | JPEG | MP4 |
 | Meta | Muse | XMP | JPEG, WebP | MP4 |
+| Kuaishou | Kling AI | C2PA, AIGC label | PNG | — |
+| ByteDance | Dreamina | C2PA | JPEG | — |
+| Tencent | Yuanbao | AIGC label | PNG | — |
 
-`productLabel()` names the service: a known product value (`ChatGPT`, `gpt-image`, ...) is mapped to its service name, and a declaration without one falls back to the vendor's main service for the media (images: GPT Image, Gemini, Grok Imagine, Muse; videos: Sora, Veo, Grok Imagine, Muse). The declared value stays in `info.product`.
+`productLabel()` names the service: a known product value (`ChatGPT`, `gpt-image`, ...) is mapped to its service name, and a declaration without one falls back to the vendor's main service for the media (images: GPT Image, Gemini, Grok Imagine, Muse, Kling AI, Dreamina, Yuanbao; videos: Sora, Veo, and otherwise the same). A product declared as `Name/1.2.3` is shown as `Name`. The declared value stays in `info.product`.
 
 > **Detection only — not proof.** No signature is verified, so a `vendor` result is forgeable and cannot prove authenticity. These markers are also easily stripped (screenshots, re-uploads, re-encoding), so the absence of a `vendor` result does not prove an image is *not* AI-generated.
 
@@ -501,8 +504,8 @@ Reads and parses metadata from an image file. When an image carries no readable 
   - `metadata`: Unified metadata object (see `GenerationMetadata`)
   - `raw`: Original format-specific data (chunks/segments)
   - `stealth`: `true` when the metadata was recovered from pixel LSBs
-- `{ status: 'vendor', info }` - A commercial AI service (OpenAI, Google, xAI, Meta) declared the image as its own; there are no generation parameters to read
-  - `info`: `VendorInfo` — `vendor`, `product` (as declared, if any), `source` (`'c2pa' | 'xmp' | 'signature'`) and `media: 'image'`. Detection only — nothing is verified.
+- `{ status: 'vendor', info }` - A commercial AI service (OpenAI, Google, Kuaishou, ...) declared the image as its own; there are no generation parameters to read
+  - `info`: `VendorInfo` — `vendor`, `product` (as declared, if any), `source` (`'c2pa' | 'xmp' | 'aigc' | 'signature'`) and `media: 'image'`. Detection only — nothing is verified.
 - `{ status: 'unrecognized', raw, stealth? }` - Image has metadata but not from a known AI tool
   - `raw`: Original metadata preserved for conversion
   - `stealth`: `true` when the raw data was recovered from pixel LSBs
@@ -653,7 +656,7 @@ import { vendorLabels } from '@enslo/sd-metadata';
 const result = await parse(imageData);
 if (result.status === 'vendor') {
   console.log(vendorLabels[result.info.vendor]);
-  // => "OpenAI", "Google", "xAI", "Meta", "Unknown"
+  // => "OpenAI", "Google", "xAI", "Meta", "Kuaishou", "ByteDance", "Tencent", "Unknown"
 }
 ```
 
