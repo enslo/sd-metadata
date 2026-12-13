@@ -294,7 +294,7 @@ function displaySoftware(software: GenerationSoftware): string {
 
 A commercial AI service's declaration that it made an image or a video.
 
-This is returned by `parse()` and `parseVideo()` as `{ status: 'vendor', info }` for files that carry such a declaration — a C2PA Content Credentials manifest, an IPTC DigitalSourceType in an XMP packet, or xAI's signature — but no parseable generation metadata. Unlike `GenerationMetadata`, it carries **no prompt, seed, model, or size**: commercial AI services (ChatGPT, Gemini, Grok, ...) embed provenance, not generation parameters. `VendorInfo` does **not** extend `BaseMetadata`.
+This is returned by `parse()` and `parseVideo()` as `{ status: 'vendor', info }` for files that carry such a declaration — a C2PA Content Credentials manifest, an IPTC DigitalSourceType in an XMP packet, China's AIGC label, or xAI's signature — but no parseable generation metadata. Unlike `GenerationMetadata`, it carries **no prompt, seed, model, or size**: commercial AI services (ChatGPT, Gemini, Grok, ...) embed provenance, not generation parameters. `VendorInfo` does **not** extend `BaseMetadata`.
 
 ```typescript
 export interface VendorInfo {
@@ -327,10 +327,10 @@ const result = await parse(imageData);
 
 if (result.status === 'vendor') {
   const { vendor, product, source } = result.info;
-  console.log('Vendor:', vendorLabels[vendor]);        // "OpenAI", "Google", "xAI", "Meta"
+  console.log('Vendor:', vendorLabels[vendor]);        // "OpenAI", "Google", "Kuaishou", ...
   console.log('Service:', productLabel(result.info));  // "GPT Image", "Gemini", "Grok Imagine", "Muse"
   console.log('Declared as:', product ?? '(no product)');
-  console.log('Found in:', source);                    // 'c2pa' | 'xmp' | 'signature'
+  console.log('Found in:', source);                    // 'c2pa' | 'xmp' | 'aigc' | 'signature'
 }
 ```
 
@@ -341,7 +341,15 @@ if (result.status === 'vendor') {
 Vendor whose AI service declared a file as AI-generated. Used as the `vendor` discriminator on [`VendorInfo`](#vendorinfo) and as the key type for `vendorLabels`.
 
 ```typescript
-export type Vendor = 'openai' | 'google' | 'xai' | 'meta' | 'unknown';
+export type Vendor =
+  | 'openai'
+  | 'google'
+  | 'xai'
+  | 'meta'
+  | 'kuaishou'
+  | 'bytedance'
+  | 'tencent'
+  | 'unknown';
 ```
 
 By design this is coarse: the declaration identifies the vendor, and only sometimes the service (see `VendorInfo.product`). `'unknown'` is an AI declaration whose vendor is not specifically recognized.
@@ -354,7 +362,7 @@ import type { Vendor } from '@enslo/sd-metadata';
 
 function displayVendor(vendor: Vendor): string {
   return vendorLabels[vendor];
-  // => "OpenAI", "Google", "xAI", "Meta", "Unknown"
+  // => "OpenAI", "Google", "xAI", "Meta", "Kuaishou", "ByteDance", "Tencent", "Unknown"
 }
 ```
 
@@ -365,12 +373,13 @@ function displayVendor(vendor: Vendor): string {
 Where a vendor declaration was read from.
 
 ```typescript
-export type VendorSource = 'c2pa' | 'xmp' | 'signature';
+export type VendorSource = 'c2pa' | 'xmp' | 'signature' | 'aigc';
 ```
 
 - **`c2pa`**: C2PA Content Credentials manifest (PNG `caBX` chunk, JPEG APP11, MP4 `uuid` box)
 - **`xmp`**: IPTC DigitalSourceType in an XMP packet (JPEG APP1, WebP `XMP` chunk, MP4 `uuid` box)
 - **`signature`**: xAI's `Signature: <base64>` value (EXIF ImageDescription, MP4 `©cmt` comment)
+- **`aigc`**: China's AIGC label (GB 45438-2025): a PNG `AIGC` text chunk, or an EXIF UserComment holding `{"AIGC": {...}}`
 
 ---
 
@@ -751,7 +760,7 @@ interface SwarmUIMetadata extends BaseMetadata {
 
 **Unique Features:**
 
-- **ComfyUI/TensorArt/Stability Matrix**: `nodes` is always present in all formats
+- **ComfyUI/TensorArt/Stability Matrix**: `nodes` is always present in all formats. It is empty (`{}`) for a ComfyUI image without an API prompt graph: a save that stored only the UI workflow, or a save node that wrote A1111-style text instead (Save Image (LoraManager), comfy-image-saver), whose fields are then read from that text
 - **SwarmUI**: `nodes` may be present in all formats when converted from PNG (extended support)
 
 **Example:**
@@ -1144,18 +1153,30 @@ Source location of a metadata segment.
 
 ```typescript
 export type MetadataSegmentSource =
-  | { type: 'exifUserComment' }
+  | { type: 'exifUserComment'; encoding?: 'utf8' }
   | { type: 'exifImageDescription'; prefix?: string }
+  | { type: 'exifDocumentName'; prefix?: string }
   | { type: 'exifMake'; prefix?: string }
   | { type: 'exifModel'; prefix?: string }
+  | { type: 'exifSoftware'; prefix?: string }
   | { type: 'jpegCom' }
   | { type: 'xmpPacket' };
 ```
 
 Tracks where the metadata came from in JPEG/WebP files for accurate round-tripping.
 
-`prefix` holds the label a tool wrote in front of the value, such as the
-`workflow` in ComfyUI's `workflow:{...}`. Tools disagree on which tag holds
-what, so the label — not the tag — identifies the payload.
+`prefix` holds the label a tool wrote in front of the value, with the
+separator after it: `workflow:` in ComfyUI's `workflow:{...}`, and
+`Workflow:` plus a space in save-image-extended's `Workflow: {...}`. Tools
+disagree on which tag holds what, so the label — not the tag — identifies
+the payload, and `write()` puts the prefix back as it is. A bare label
+(`workflow`) is also accepted: `write()` adds a colon and a space after
+`Workflow` and `Prompt` (save-image-extended's labels), and a colon alone
+after any other.
+
+`exifDocumentName` and `exifSoftware` hold NovelAI's Title and Source in its
+JPEG/WebP files. `encoding: 'utf8'` marks a UserComment stored as UTF-8 after
+the `ASCII` prefix, as NovelAI writes it; without it, `write()` stores text
+beyond ASCII as UTF-16 after the `UNICODE` prefix, as A1111 does.
 
 ---

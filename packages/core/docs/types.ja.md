@@ -294,7 +294,7 @@ function displaySoftware(software: GenerationSoftware): string {
 
 商用AIサービスによる「この画像／動画は自分が生成した」という宣言。
 
-そうした宣言 — C2PA Content Credentials マニフェスト、XMPパケット内の IPTC DigitalSourceType、または xAI の署名 — を持ち、パース可能な生成メタデータがないファイルに対して、`parse()` と `parseVideo()` が `{ status: 'vendor', info }` として返します。`GenerationMetadata` とは異なり、**プロンプト・シード・モデル・サイズを一切持ちません**: 商用AIサービス（ChatGPT、Gemini、Grok など）は生成パラメータではなく来歴情報を埋め込むためです。`VendorInfo` は `BaseMetadata` を**拡張しません**。
+そうした宣言 — C2PA Content Credentials マニフェスト、XMPパケット内の IPTC DigitalSourceType、中国の AIGC ラベル、または xAI の署名 — を持ち、パース可能な生成メタデータがないファイルに対して、`parse()` と `parseVideo()` が `{ status: 'vendor', info }` として返します。`GenerationMetadata` とは異なり、**プロンプト・シード・モデル・サイズを一切持ちません**: 商用AIサービス（ChatGPT、Gemini、Grok など）は生成パラメータではなく来歴情報を埋め込むためです。`VendorInfo` は `BaseMetadata` を**拡張しません**。
 
 ```typescript
 export interface VendorInfo {
@@ -327,10 +327,10 @@ const result = await parse(imageData);
 
 if (result.status === 'vendor') {
   const { vendor, product, source } = result.info;
-  console.log('Vendor:', vendorLabels[vendor]);        // "OpenAI", "Google", "xAI", "Meta"
+  console.log('Vendor:', vendorLabels[vendor]);        // "OpenAI", "Google", "Kuaishou", ...
   console.log('Service:', productLabel(result.info));  // "GPT Image", "Gemini", "Grok Imagine", "Muse"
   console.log('Declared as:', product ?? '(no product)');
-  console.log('Found in:', source);                    // 'c2pa' | 'xmp' | 'signature'
+  console.log('Found in:', source);                    // 'c2pa' | 'xmp' | 'aigc' | 'signature'
 }
 ```
 
@@ -341,7 +341,15 @@ if (result.status === 'vendor') {
 ファイルをAI生成物だと宣言したAIサービスのベンダー。[`VendorInfo`](#vendorinfo) の `vendor` 判別子として、また `vendorLabels` のキー型として使用します。
 
 ```typescript
-export type Vendor = 'openai' | 'google' | 'xai' | 'meta' | 'unknown';
+export type Vendor =
+  | 'openai'
+  | 'google'
+  | 'xai'
+  | 'meta'
+  | 'kuaishou'
+  | 'bytedance'
+  | 'tencent'
+  | 'unknown';
 ```
 
 設計上、これは粗い特定です: 宣言はベンダーを特定しますが、サービスまで特定できるのは一部の場合だけです（`VendorInfo.product` を参照）。`'unknown'` はベンダーが具体的に認識されないAI宣言です。
@@ -354,7 +362,7 @@ import type { Vendor } from '@enslo/sd-metadata';
 
 function displayVendor(vendor: Vendor): string {
   return vendorLabels[vendor];
-  // => "OpenAI", "Google", "xAI", "Meta", "Unknown"
+  // => "OpenAI", "Google", "xAI", "Meta", "Kuaishou", "ByteDance", "Tencent", "Unknown"
 }
 ```
 
@@ -365,12 +373,13 @@ function displayVendor(vendor: Vendor): string {
 ベンダー宣言の読み取り元。
 
 ```typescript
-export type VendorSource = 'c2pa' | 'xmp' | 'signature';
+export type VendorSource = 'c2pa' | 'xmp' | 'signature' | 'aigc';
 ```
 
 - **`c2pa`**: C2PA Content Credentials マニフェスト（PNG `caBX` チャンク、JPEG APP11、MP4 `uuid` ボックス）
 - **`xmp`**: XMPパケット内の IPTC DigitalSourceType（JPEG APP1、WebP `XMP` チャンク、MP4 `uuid` ボックス）
 - **`signature`**: xAI の `Signature: <base64>` 値（EXIF ImageDescription、MP4 `©cmt` コメント）
+- **`aigc`**: 中国の AIGC ラベル（GB 45438-2025）。PNG の `AIGC` テキストチャンク、または `{"AIGC": {...}}` を持つ EXIF UserComment
 
 ---
 
@@ -751,7 +760,7 @@ interface SwarmUIMetadata extends BaseMetadata {
 
 **固有の機能：**
 
-- **ComfyUI/TensorArt/Stability Matrix**: `nodes` は全フォーマットで常に存在
+- **ComfyUI/TensorArt/Stability Matrix**: `nodes` は全フォーマットで常に存在。API の prompt グラフを持たない ComfyUI 画像では空（`{}`）になります。UI のワークフローだけを保存したもの、またはグラフの代わりに A1111 形式のテキストを書く保存ノード（Save Image (LoraManager)、comfy-image-saver）で、この場合の各フィールドはそのテキストから読み取ります
 - **SwarmUI**: PNGから変換された場合、全フォーマットで `nodes` が存在する可能性あり（拡張対応）
 
 **例：**
@@ -1143,18 +1152,31 @@ export interface MetadataSegment {
 
 ```typescript
 export type MetadataSegmentSource =
-  | { type: 'exifUserComment' }
+  | { type: 'exifUserComment'; encoding?: 'utf8' }
   | { type: 'exifImageDescription'; prefix?: string }
+  | { type: 'exifDocumentName'; prefix?: string }
   | { type: 'exifMake'; prefix?: string }
   | { type: 'exifModel'; prefix?: string }
+  | { type: 'exifSoftware'; prefix?: string }
   | { type: 'jpegCom' }
   | { type: 'xmpPacket' };
 ```
 
 正確なラウンドトリップのために、JPEG/WebPファイル内のメタデータの出所を追跡します。
 
-`prefix` は、ツールが値の前に書き込んだラベルを保持します（ComfyUIの
-`workflow:{...}` における `workflow` など）。どのタグに何を格納するかは
-ツールによって異なるため、タグではなくラベルが内容を識別します。
+`prefix` は、ツールが値の前に書き込んだラベルを、後ろの区切りも含めて
+保持します（ComfyUIの `workflow:{...}` における `workflow:`、
+save-image-extended の `Workflow: {...}` における `Workflow:` と空白1つ）。
+どのタグに何を格納するかはツールによって異なるため、タグではなくラベルが
+内容を識別し、`write()` は `prefix` をそのまま書き戻します。区切りのない
+ラベル（`workflow`）も受け付け、その場合 `write()` は `Workflow` と `Prompt`
+（save-image-extended のラベル）の後ろにコロンと空白を、それ以外の後ろには
+コロンだけを付けます。
+
+`exifDocumentName` と `exifSoftware` は、NovelAI の JPEG/WebP における
+Title と Source を保持します。`encoding: 'utf8'` は、NovelAI のように
+`ASCII` プレフィックスの後ろに UTF-8 で格納された UserComment を示します。
+これがない場合、`write()` は ASCII を超えるテキストを A1111 と同じく
+`UNICODE` プレフィックスの後ろに UTF-16 で格納します。
 
 ---
