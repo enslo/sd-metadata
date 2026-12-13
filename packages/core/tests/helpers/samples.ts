@@ -105,41 +105,50 @@ export const VENDOR_SAMPLES = [
 ] as const;
 
 /**
- * Files with expected raw metadata mismatch in cross-format round-trips
+ * Files whose raw metadata cannot stay identical through a cross-format
+ * round trip, by exact file name
  *
- * A PNG with `prompt`/`workflow` chunks now always writes the Make(0x010F)
+ * A PNG with `prompt`/`workflow` chunks always writes the Make(0x010F)
  * "workflow:..." + Model(0x0110) "prompt:..." tag pair — byte-for-byte the
  * same layout the official Save Animated WEBP node writes, and the only one
  * ComfyUI's own frontend reads natively for WebP drag-and-drop (see
- * convertComfyUIPngToSegments). Sources that used a different JPEG/WebP
- * layout therefore can't stay raw-identical through a PNG round-trip:
- * - comfyui-save-image-extended: labelled, but Title Case and the opposite
- *   tag (ImageDescription "Workflow: " + Make "Prompt: ", with a space)
- * - comfyui-saveimage-plus: a single exifUserComment JSON envelope, not the
- *   labelled tag pair
+ * convertComfyUIPngToSegments). JPEG/WebP files in another layout therefore
+ * can't stay raw-identical through a PNG round-trip:
+ * - comfyui-save-image-extended.jpeg / .webp: labelled, but Title Case and
+ *   the opposite tag (ImageDescription "Workflow: " + Make "Prompt: ")
+ * - comfyui-saveimage-plus.jpg / .webp: a single exifUserComment JSON
+ *   envelope, not the labelled tag pair
  *
- * Any PNG chunk other than prompt/workflow (e.g. comfy-image-saver's
- * `parameters`, an A1111-compatible text rendering third-party save nodes
- * add) has no slot in that tag pair and is intentionally dropped, not
- * preserved through another channel:
- * - comfyui-comfy-image-saver
- * - comfyui-saveimagewithmetadata
+ * Any other PNG chunk next to a prompt graph (the `parameters` text some
+ * save nodes add) has no slot in that tag pair and is intentionally
+ * dropped, and so is the UserComment holding that text in JPEG/WebP:
+ * - comfyui-comfy-image-saver.png, comfyui-saveimagewithmetadata.png
+ * - comfyui-comfy-image-saver-with-workflow.jpeg
  *
  * Easy Diffusion PNGs hold one text chunk per request field, so the typed
  * JSON values of a JPEG/WebP (`"seed": 530900047`, `"clip_skip": false`,
  * `"use_upscale": null`, LoRA arrays) come back as strings after a PNG
  * round-trip:
- * - easy-diffusion
+ * - easy-diffusion.jpeg, easy-diffusion-lora.webp,
+ *   easy-diffusion-single-lora.webp
  *
- * Parsed metadata should still match - only raw comparison is skipped.
+ * The other files of these tools do round-trip raw-identical and are
+ * compared: the PNGs of save-image-extended, saveimage-plus and Easy
+ * Diffusion, and the text-only JPEG/WebP of comfy-image-saver and
+ * SaveImageWithMetaData. Parsed metadata is compared for every file.
  */
-const RAW_MISMATCH_EXPECTED = [
-  'comfyui-save-image-extended',
-  'comfyui-saveimage-plus',
-  'comfyui-comfy-image-saver',
-  'comfyui-saveimagewithmetadata',
-  'easy-diffusion',
-];
+const RAW_MISMATCH_EXPECTED: ReadonlySet<string> = new Set([
+  'comfyui-save-image-extended.jpeg',
+  'comfyui-save-image-extended.webp',
+  'comfyui-saveimage-plus.jpg',
+  'comfyui-saveimage-plus.webp',
+  'comfyui-comfy-image-saver.png',
+  'comfyui-comfy-image-saver-with-workflow.jpeg',
+  'comfyui-saveimagewithmetadata.png',
+  'easy-diffusion.jpeg',
+  'easy-diffusion-lora.webp',
+  'easy-diffusion-single-lora.webp',
+]);
 
 /**
  * PNG chunks a PNG → JPEG/WebP → PNG round trip drops, by tool prefix
@@ -207,10 +216,15 @@ function isExcluded(filename: string): boolean {
  * Parsed metadata should still match - only raw comparison is skipped for these files.
  */
 export function isRawMismatchExpected(filename: string): boolean {
-  const baseName = path.basename(filename, path.extname(filename));
-  return RAW_MISMATCH_EXPECTED.some(
-    (pattern) => baseName === pattern || baseName.startsWith(`${pattern}-`),
-  );
+  return RAW_MISMATCH_EXPECTED.has(path.basename(filename));
+}
+
+/**
+ * The files {@link isRawMismatchExpected} names, so that a test can check
+ * each of them still exists and still differs after a round trip
+ */
+export function rawMismatchExpectedFiles(): string[] {
+  return [...RAW_MISMATCH_EXPECTED];
 }
 
 /**
