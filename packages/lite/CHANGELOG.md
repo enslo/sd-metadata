@@ -5,6 +5,15 @@ All notable changes to `@enslo/sd-metadata-lite` will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.2] - 2026-12-13
+
+Loads with require() Too
+
+### Fixed
+
+- **`require()`** (#376): CommonJS code can load the package on Node.js
+  20.19+ and 22.12+; `exports` listed only `import`.
+
 ## [1.7.1] - 2026-12-13
 
 Text Kept as Written
