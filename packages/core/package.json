@@ -8,12 +8,14 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "default": "./dist/index.js"
     },
     "./strip": {
+      "types": "./dist/strip.d.ts",
       "import": "./dist/strip.js",
-      "types": "./dist/strip.d.ts"
+      "default": "./dist/strip.js"
     }
   },
   "sideEffects": false,

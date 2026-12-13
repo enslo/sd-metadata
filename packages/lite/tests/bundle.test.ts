@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse as srcParse } from '../src/index';
@@ -83,5 +84,16 @@ describe('ESM bundle', () => {
   it('should exist with type declarations', () => {
     expect(statSync(ESM_PATH).size).toBeGreaterThan(0);
     expect(statSync(join(DIST, 'index.d.ts')).size).toBeGreaterThan(0);
+  });
+
+  // Resolved by package name through `exports`, as a consumer's require()
+  // is; Node.js loads the ES module synchronously (20.19+, 22.12+)
+  it('should load through require() by package name', () => {
+    const required = createRequire(import.meta.url)(
+      '@enslo/sd-metadata-lite',
+    ) as { parse: typeof srcParse };
+    const data = load('png', 'comfyui.png');
+
+    expect(required.parse(data)).toBe(srcParse(data));
   });
 });
