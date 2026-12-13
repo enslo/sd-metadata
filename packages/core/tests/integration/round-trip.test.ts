@@ -14,6 +14,7 @@ import {
   JPEG_SAMPLES,
   loadSample,
   PNG_SAMPLES,
+  rawMismatchExpectedFiles,
   WEBP_SAMPLES,
 } from '../helpers/samples';
 
@@ -264,4 +265,40 @@ describe('Round-trip preservation', () => {
       });
     }
   });
+});
+
+describe('Files exempt from the raw comparison', () => {
+  // The round trips above skip the raw comparison for these files; each one
+  // must still be a sample whose raw metadata really changes, so that the
+  // list holds no file that could be compared
+  for (const filename of rawMismatchExpectedFiles()) {
+    it(`${filename} still differs after a round trip`, () => {
+      const format = filename.endsWith('.png')
+        ? 'png'
+        : filename.endsWith('.webp')
+          ? 'webp'
+          : 'jpg';
+      const original = loadSample(format, filename);
+      const originalRead = read(original, { strict: true });
+      expect(originalRead.status).toBe('success');
+      if (originalRead.status !== 'success') return;
+
+      // Through PNG, or through JPEG for a PNG
+      const via = write(
+        format === 'png' ? createMinimalJpeg() : createMinimalPng(),
+        originalRead,
+      );
+      if (!via.ok) throw new Error(via.error.type);
+      const viaRead = read(via.value, { strict: true });
+      if (viaRead.status !== 'success') throw new Error(viaRead.status);
+
+      const back = write(original, viaRead);
+      if (!back.ok) throw new Error(back.error.type);
+      const backRead = read(back.value, { strict: true });
+      if (backRead.status !== 'success') throw new Error(backRead.status);
+
+      expect(backRead.metadata).toEqual(originalRead.metadata);
+      expect(() => expectRawEqual(backRead.raw, originalRead.raw)).toThrow();
+    });
+  }
 });
