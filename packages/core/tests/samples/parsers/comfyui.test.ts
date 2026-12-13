@@ -1081,6 +1081,57 @@ describe('ComfyUI Parsers - Samples', () => {
       expectComfyNodeGraph(meta.nodes);
     });
 
+    it('should parse comfyui-save-image-kj.webp', () => {
+      const meta = parseConvertedSample<ComfyUIMetadata>(
+        'webp',
+        'comfyui-save-image-kj.webp',
+      );
+
+      // KJNodes Save Image KJ (format webp, 1.5.4 and later) writes a still,
+      // lossy WebP in the Save Animated WEBP layout: Make "workflow:{...}",
+      // Model "prompt:{...}"
+      expect(meta).toEqual({
+        software: 'comfyui',
+        prompt:
+          'general, masterpiece, best quality, amazing quality, \n1girl, solo, hatsune miku, double v, ',
+        negativePrompt:
+          'bad quality, worst quality, worst detail, sketch, censor, ',
+        width: 1024,
+        height: 1024,
+        model: {
+          name: 'waiIllustriousSDXL_v170.safetensors',
+        },
+        sampling: {
+          seed: '830691007778807',
+          steps: 20,
+          cfg: 5,
+          sampler: 'euler_ancestral',
+          scheduler: 'karras',
+        },
+        hires: undefined,
+        upscale: undefined,
+        loras: [
+          {
+            name: 'LECO_GoodHands.safetensors',
+            weight: -0.8,
+            clipWeight: -0.7,
+          },
+          {
+            name: 'LECO_BadHands.safetensors',
+            weight: 0.9,
+            clipWeight: 0.8,
+          },
+          {
+            name: '8be1e5d2cc7cd938037337603fb51565.safetensors',
+            weight: 0.4,
+            clipWeight: 0.2,
+          },
+        ],
+        nodes: expect.any(Object),
+      });
+      expectComfyNodeGraph(meta.nodes);
+    });
+
     it('should parse comfyui-saveimagewithmetadata.webp', () => {
       const meta = parseConvertedSample<ComfyUIMetadata>(
         'webp',
